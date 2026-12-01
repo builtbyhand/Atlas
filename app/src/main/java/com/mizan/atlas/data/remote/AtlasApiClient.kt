@@ -1,0 +1,58 @@
+package com.mizan.atlas.data.remote
+
+import com.mizan.atlas.BuildConfig
+import com.mizan.atlas.data.model.AtlasGeoJsonParser
+import com.mizan.atlas.data.model.MapFeature
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import javax.inject.Inject
+import javax.inject.Singleton
+
+sealed interface FetchLayerResult {
+    data class Updated(val features: List<MapFeature>, val etag: String?) : FetchLayerResult
+    data object NotModified : FetchLayerResult
+    data class Error(val message: String) : FetchLayerResult
+}
+
+@Singleton
+class AtlasApiClient @Inject constructor(
+    private val httpClient: HttpClient,
+) {
+    suspend fun fetchLayer(
+        layer: String,
+        etag: String? = null,
+        sinceIso: String? = null,
+        bbox: String? = null,
+    ): FetchLayerResult {
+        return runCatching {
+            val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/layers/$layer") {
+                if (!etag.isNullOrBlank()) {
+                    header(HttpHeaders.IfNoneMatch, etag)
+                }
+                if (!sinceIso.isNullOrBlank()) {
+                    parameter("since", sinceIso)
+                }
+                if (!bbox.isNullOrBlank()) {
+                    parameter("bbox", bbox)
+                }
+            }
+            when (response.status) {
+                HttpStatusCode.NotModified -> FetchLayerResult.NotModified
+                HttpStatusCode.OK -> {
+                    val body = response.bodyAsText()
+                    val features = AtlasGeoJsonParser.parseAtlasFeatureCollection(body)
+                    val nextEtag = response.headers[HttpHeaders.ETag]
+                    FetchLayerResult.Updated(features = features, etag = nextEtag)
+                }
+                else -> FetchLayerResult.Error("Atlas API returned ${response.status.value}")
+            }
+        }.getOrElse { throwable ->
+            FetchLayerResult.Error(throwable.message ?: "Network request failed")
+        }
+    }
+}

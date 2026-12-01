@@ -19,6 +19,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
+        buildConfigField("String", "ATLAS_API_BASE_URL", "\"https://atlas-api.workers.dev\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

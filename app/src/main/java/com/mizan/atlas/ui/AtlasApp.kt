@@ -42,6 +42,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.mizan.atlas.R
+import com.mizan.atlas.ui.map.MapScreen
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.Motion
@@ -120,11 +121,7 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                 exitTransition = { fadeOut(Motion.fastSpec(reducedMotion)) },
             ) {
                 composable<MapRoute> {
-                    DestinationShell(
-                        title = stringResource(R.string.nav_map),
-                        detail = "Window: ${adaptiveInfo.windowSizeClass.windowWidthSizeClass} | Posture: $foldPosture",
-                        constrainWidth = false,
-                    )
+                    MapScreen()
                 }
                 composable<FeedRoute> {
                     DestinationShell(

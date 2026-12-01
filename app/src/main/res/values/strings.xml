@@ -7,4 +7,10 @@
     <string name="nav_settings">Settings</string>
     <string name="state_retry">Retry</string>
     <string name="state_offline_prefix">Offline</string>
+    <string name="layer_earthquakes">Earthquakes</string>
+    <string name="map_refreshing">Refreshing…</string>
+    <string name="map_not_synced">Not synced</string>
+    <string name="map_reset_north">Reset north</string>
+    <string name="map_open_source">Open USGS event</string>
+    <string name="action_close">Close</string>
 </resources>

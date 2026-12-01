@@ -1,0 +1,70 @@
+package com.mizan.atlas.di
+
+import android.content.Context
+import androidx.room.Room
+import com.mizan.atlas.data.local.AtlasDao
+import com.mizan.atlas.data.local.AtlasDatabase
+import com.mizan.atlas.data.repository.DefaultEarthquakeRepository
+import com.mizan.atlas.data.repository.EarthquakeRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides
+    @Singleton
+    fun provideJson(): Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    @Provides
+    @Singleton
+    fun provideHttpClient(json: Json): HttpClient = HttpClient(OkHttp) {
+        engine {
+            config {
+                connectTimeout(10, TimeUnit.SECONDS)
+                readTimeout(15, TimeUnit.SECONDS)
+            }
+        }
+        install(ContentNegotiation) {
+            json(json)
+        }
+    }
+
+    @Provides
+    @Singleton
+    fun provideAtlasDatabase(@ApplicationContext context: Context): AtlasDatabase =
+        Room.databaseBuilder(
+            context,
+            AtlasDatabase::class.java,
+            "atlas.db",
+        ).build()
+
+    @Provides
+    fun provideAtlasDao(database: AtlasDatabase): AtlasDao = database.atlasDao()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindEarthquakeRepository(
+        impl: DefaultEarthquakeRepository,
+    ): EarthquakeRepository
+}
