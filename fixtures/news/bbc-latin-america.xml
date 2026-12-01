@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+    <channel>
+        <title><![CDATA[BBC News]]></title>
+        <description><![CDATA[BBC News - Latin America]]></description>
+        <link>https://www.bbc.co.uk/news/world/latin_america</link>
+        <image>
+            <url>https://news.bbcimg.co.uk/nol/shared/img/bbc_news_120x60.gif</url>
+            <title>BBC News</title>
+            <link>https://www.bbc.co.uk/news/world/latin_america</link>
+        </image>
+        <generator>RSS for Node</generator>
+        <lastBuildDate>Tue, 01 Dec 2026 13:12:42 GMT</lastBuildDate>
+        <atom:link href="https://feeds.bbci.co.uk/news/world/latin_america/rss.xml" rel="self" type="application/rss+xml"/>
+        <copyright><![CDATA[Copyright: (C) British Broadcasting Corporation, see https://www.bbc.co.uk/usingthebbc/terms-of-use/#15metadataandrssfeeds for terms and conditions of reuse.]]></copyright>
+        <language><![CDATA[en-gb]]></language>
+        <ttl>15</ttl>
+        <item>
+            <title><![CDATA[Haiti's security forces raid notorious gang stronghold]]></title>
+            <description><![CDATA[The Grand Ravine neighbourhood is controlled by a gang infamous for kidnapping for ransom. ]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cm3eg0j8v9xzo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cm3eg0j8v9xzo#0</guid>
+            <pubDate>Tue, 01 Dec 2026 12:30:16 GMT</pubDate>
+            <media:thumbnail width="240" height="139" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/6f2c/live/cc0e3800-ed70-11f1-99a1-253766e7ad8b.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Guatemala sacks 144 police officers over security concerns]]></title>
+            <description><![CDATA[Guatemala has been restructuring the force in the wake of the murder of a former anti-corruption prosecutor. ]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cq4gnp537yrjo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cq4gnp537yrjo#0</guid>
+            <pubDate>Mon, 30 Nov 2026 14:51:15 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/2c13/live/52092800-ecba-11f1-8c26-c73f200610dd.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Chile arrests 14 French athletes for allegedly desecrating archaeological site]]></title>
+            <description><![CDATA[The Atacama Giant, which lies in a protected area of the Atacama Desert, is thought to be between 600 and 1,000 years old.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cwe9kdjzex99o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cwe9kdjzex99o#0</guid>
+            <pubDate>Mon, 30 Nov 2026 06:29:34 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/eac1/live/8e44b2b0-ed66-11f1-99a1-253766e7ad8b.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Brazil legend Neymar passes 500 career goals]]></title>
+            <description><![CDATA[Neymar says "500 goals for a winger or a midfielder is no easy feat" after scoring twice in a 3-2 win for Santos.]]></description>
+            <link>https://www.bbc.co.uk/sport/football/articles/ckge35g3945yo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/sport/football/articles/ckge35g3945yo#0</guid>
+            <pubDate>Mon, 30 Nov 2026 08:07:46 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/8385/live/1c46b370-ec8f-11f1-bf89-5bbb1169d5f9.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Insipid Scotland mauled by Argentina in Nations Championship closer]]></title>
+            <description><![CDATA[Gregor Townsend's side are well beaten at Twickenham as Scotland slump to dismal defeat inflicted by Argentina.]]></description>
+            <link>https://www.bbc.co.uk/sport/rugby-union/articles/cw4gn5n5jk11o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/sport/rugby-union/articles/cw4gn5n5jk11o#0</guid>
+            <pubDate>Sun, 29 Nov 2026 15:27:23 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/1668/live/74bc1810-ec0d-11f1-99b6-a35a62fa4264.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Argentina's bid to stop Falklands oil drilling rejected]]></title>
+            <description><![CDATA[A joint venture between UK-Israeli companies is set to start exploring for oil and gas, but Argentina sought to block it as part of its claim to sovereignty.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/c84gnq3qq9rno?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/c84gnq3qq9rno#0</guid>
+            <pubDate>Sat, 28 Nov 2026 18:01:05 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/1615/live/b6e6bd30-eb1d-11f1-8743-3f686b14075c.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Costa Rica bars UN Special Rapporteur from entering country for award]]></title>
+            <description><![CDATA[Francesca Albanese, an outspoken critic of Israel's conduct in Gaza, was set to receive an honorary university doctorate, but was stopped at the airport.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/c6wy4wkkd97no?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/c6wy4wkkd97no#0</guid>
+            <pubDate>Sat, 28 Nov 2026 20:57:51 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/79ab/live/08daa260-eb3b-11f1-b514-bbaea63b50f5.png"/>
+        </item>
+        <item>
+            <title><![CDATA[Pedro Pascal speaks of grief about his mother's death]]></title>
+            <description><![CDATA[The star describes how he has struggled with his mother's loss - and has had therapy - almost all his life.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/ck5y193llx7ro?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/ck5y193llx7ro#1</guid>
+            <pubDate>Mon, 30 Nov 2026 15:24:17 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/038f/live/33c06790-ecb1-11f1-8c26-c73f200610dd.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[The Peruvian city that has embraced Pope Leo as one of its own]]></title>
+            <description><![CDATA[Pope Leo XIV is in Peru as part of his Latin America tour, just weeks after having surgery for lung cancer.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cwg7l8n7dx5mo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cwg7l8n7dx5mo#1</guid>
+            <pubDate>Fri, 13 Nov 2026 18:34:45 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/566c/live/8649d9e0-df84-11f1-a8e2-5b59832bb2f1.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Vinícius Jr sends message to Sudan boy who received prosthetic legs after BBC report sparks appeal]]></title>
+            <description><![CDATA[Double amputee Zaher told the BBC last year about his favourite footballer and a dream of being able to walk again.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cqm26mmpp2p1o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cqm26mmpp2p1o#1</guid>
+            <pubDate>Wed, 11 Nov 2026 00:19:42 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/3eec/live/34923590-d870-11f1-a701-fddedf244c16.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[How Windrush children helped shape Wolverhampton]]></title>
+            <description><![CDATA[Pasvill Lummer says children growing up in the 60s had a very different experience to their parents.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/cmgr88dplyk8o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/cmgr88dplyk8o#1</guid>
+            <pubDate>Sat, 07 Nov 2026 07:28:50 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/b0b3/live/b736df60-da0e-11f1-bbd1-cf41b7fd4e9b.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[King relishes 'politically charged' deployments, Palace aide says]]></title>
+            <description><![CDATA[The monarch faced questions on the UK's involvement in the slave trade during his Caribbean tour.]]></description>
+            <link>https://www.bbc.co.uk/news/articles/c8n5vvr906dvo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/articles/c8n5vvr906dvo#1</guid>
+            <pubDate>Thu, 05 Nov 2026 22:04:44 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/e2a9/live/0378d230-d9af-11f1-a701-fddedf244c16.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Watch: Moment troops raid home and capture Mexican drug lord]]></title>
+            <description><![CDATA[Newly-released bodycam footage shows the moment troops detained 'El Chapo Isidro', who had managed to evade capture for years.]]></description>
+            <link>https://www.bbc.co.uk/news/videos/cm62p9y3y04qo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/videos/cm62p9y3y04qo#2</guid>
+            <pubDate>Tue, 24 Nov 2026 09:09:41 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/3d08/live/65108220-e7df-11f1-a094-5fdc692f3e33.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Pope Leo hit by flying rosary while waving to crowds in Peru]]></title>
+            <description><![CDATA[The pontiff was struck in the face by what is thought to be prayer beads while travelling aboard the popemobile to deliver a farewell Mass.]]></description>
+            <link>https://www.bbc.co.uk/news/videos/ckpdwn23j5j8o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/videos/ckpdwn23j5j8o#2</guid>
+            <pubDate>Mon, 16 Nov 2026 21:12:13 GMT</pubDate>
+            <media:thumbnail width="240" height="134" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/0861/live/f40b1380-e200-11f1-ba8d-01314a590f72.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Pope Leo rides in helicopter cockpit during Peru trip]]></title>
+            <description><![CDATA[The Pope took to the skies before arriving in Cusco on the penultimate day of his Latin America tour.]]></description>
+            <link>https://www.bbc.co.uk/news/videos/c6pw4rl00lrjo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/videos/c6pw4rl00lrjo#2</guid>
+            <pubDate>Sun, 15 Nov 2026 18:38:11 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/655a/live/29ee8330-e1a0-11f1-a83a-71a20ac9b219.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Why Pope Leo’s visit 'home' to Peru is so significant]]></title>
+            <description><![CDATA[Pope Leo XIV celebrated a huge Mass for hundreds of thousands of pilgrims in Chiclayo, where he once served as bishop.]]></description>
+            <link>https://www.bbc.co.uk/news/videos/c6jre3vv89qqo?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/videos/c6jre3vv89qqo#2</guid>
+            <pubDate>Fri, 13 Nov 2026 23:25:50 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/46b6/live/dbfc2f30-dfb8-11f1-a701-fddedf244c16.jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Millions fill Buenos Aires streets to welcome Pope Leo XIV]]></title>
+            <description><![CDATA[The Pope celebrated an outdoor Mass in Argentina's capital, the second stop on a 12-day tour of Latin America, just three weeks after having had surgery for lung cancer.]]></description>
+            <link>https://www.bbc.co.uk/news/videos/cvp8g82pled5o?at_medium=RSS&amp;at_campaign=rss</link>
+            <guid isPermaLink="false">https://www.bbc.co.uk/news/videos/cvp8g82pled5o#2</guid>
+            <pubDate>Mon, 09 Nov 2026 19:09:27 GMT</pubDate>
+            <media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/1cec/live/5a730010-dc70-11f1-93e1-3b657b665bcf.jpg"/>
+        </item>
+    </channel>
+</rss>

@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Atlas" parent="android:Theme.Material.NoActionBar" />
+</resources>

@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import worker, { type ManifestResponse } from "../src/index";
+
+const currentDir = dirname(fileURLToPath(import.meta.url));
+
+describe("GET /v1/manifest contract", () => {
+  it("matches openapi.yaml ManifestResponse schema", async () => {
+    const openapiPath = resolve(currentDir, "../../openapi.yaml");
+    const openapi = parseYaml(readFileSync(openapiPath, "utf8")) as {
+      components: {
+        schemas: {
+          LayerId: { enum: string[] };
+          ManifestResponse: { required: string[] };
+          LayerStatus: { required: string[] };
+        };
+      };
+    };
+
+    const allowedLayers = openapi.components.schemas.LayerId.enum;
+    const requiredManifestFields = openapi.components.schemas.ManifestResponse.required;
+    const requiredLayerFields = openapi.components.schemas.LayerStatus.required;
+
+    const response = await worker.fetch(new Request("https://atlas-api.workers.dev/v1/manifest"), {});
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+
+    const body = (await response.json()) as ManifestResponse;
+    for (const field of requiredManifestFields) {
+      expect(body).toHaveProperty(field);
+    }
+    expect(Number.isNaN(Date.parse(body.generatedAt))).toBe(false);
+    expect(Array.isArray(body.layers)).toBe(true);
+    expect(body.layers.length).toBe(allowedLayers.length);
+
+    for (const layer of body.layers) {
+      for (const field of requiredLayerFields) {
+        expect(layer).toHaveProperty(field);
+      }
+      expect(allowedLayers).toContain(layer.id);
+      expect(typeof layer.count).toBe("number");
+      expect(layer.count).toBeGreaterThanOrEqual(0);
+      expect(typeof layer.ttlSeconds).toBe("number");
+      expect(layer.ttlSeconds).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("returns 404 ErrorResponse for unknown routes", async () => {
+    const response = await worker.fetch(new Request("https://atlas-api.workers.dev/v1/unknown"), {});
+    expect(response.status).toBe(404);
+    const body = (await response.json()) as { error: string; message: string };
+    expect(typeof body.error).toBe("string");
+    expect(typeof body.message).toBe("string");
+  });
+});

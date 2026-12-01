@@ -1,0 +1,129 @@
+package com.mizan.atlas.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+object AtlasColors {
+    val DarkBackground = Color(0xFF0B0E11)
+    val DarkSurface = Color(0xFF12161B)
+    val DarkSurfaceVariant = Color(0xFF1A2028)
+    val DarkOutline = Color(0xFF2A333E)
+    val DarkOnSurface = Color(0xFFE8EDF2)
+    val DarkOnSurfaceVariant = Color(0xFF9AA6B2)
+    val DarkPrimary = Color(0xFF4DA3FF)
+    val DarkOnPrimary = Color(0xFF061322)
+
+    val LightBackground = Color(0xFFF4F6F8)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightSurfaceVariant = Color(0xFFEAEFF4)
+    val LightOutline = Color(0xFFCFD7E0)
+    val LightOnSurface = Color(0xFF11161C)
+    val LightOnSurfaceVariant = Color(0xFF4E5A66)
+    val LightPrimary = Color(0xFF0F62FE)
+    val LightOnPrimary = Color(0xFFFFFFFF)
+
+    val Severity0 = Color(0xFF6E7B88)
+    val Severity1 = Color(0xFF2E9E6B)
+    val Severity2 = Color(0xFFD99B26)
+    val Severity3 = Color(0xFFE06324)
+    val Severity4 = Color(0xFFD93636)
+
+    fun severityColor(level: Int): Color = when (level.coerceIn(0, 4)) {
+        0 -> Severity0
+        1 -> Severity1
+        2 -> Severity2
+        3 -> Severity3
+        else -> Severity4
+    }
+}
+
+object AtlasSpacing {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 24.dp
+    val xl = 32.dp
+    val minTouchTarget = 48.dp
+    val maxReadableWidth = 720.dp
+}
+
+object AtlasRadius {
+    val control = 8.dp
+    val card = 12.dp
+    val sheet = 16.dp
+}
+
+val AtlasShapes = Shapes(
+    small = RoundedCornerShape(AtlasRadius.control),
+    medium = RoundedCornerShape(AtlasRadius.card),
+    large = RoundedCornerShape(AtlasRadius.sheet),
+)
+
+val AtlasDarkColorScheme = darkColorScheme(
+    primary = AtlasColors.DarkPrimary,
+    onPrimary = AtlasColors.DarkOnPrimary,
+    background = AtlasColors.DarkBackground,
+    onBackground = AtlasColors.DarkOnSurface,
+    surface = AtlasColors.DarkSurface,
+    onSurface = AtlasColors.DarkOnSurface,
+    surfaceVariant = AtlasColors.DarkSurfaceVariant,
+    onSurfaceVariant = AtlasColors.DarkOnSurfaceVariant,
+    outline = AtlasColors.DarkOutline,
+    error = AtlasColors.Severity4,
+    onError = Color.White,
+)
+
+val AtlasLightColorScheme = lightColorScheme(
+    primary = AtlasColors.LightPrimary,
+    onPrimary = AtlasColors.LightOnPrimary,
+    background = AtlasColors.LightBackground,
+    onBackground = AtlasColors.LightOnSurface,
+    surface = AtlasColors.LightSurface,
+    onSurface = AtlasColors.LightOnSurface,
+    surfaceVariant = AtlasColors.LightSurfaceVariant,
+    onSurfaceVariant = AtlasColors.LightOnSurfaceVariant,
+    outline = AtlasColors.LightOutline,
+    error = AtlasColors.Severity4,
+    onError = Color.White,
+)
+
+val AtlasTypography = Typography(
+    headlineSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontFeatureSettings = "tnum",
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum",
+    ),
+)

@@ -1,0 +1,248 @@
+package com.mizan.atlas.ui
+
+import android.app.Activity
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import com.mizan.atlas.R
+import com.mizan.atlas.ui.theme.AtlasSpacing
+import com.mizan.atlas.ui.theme.AtlasTheme
+import com.mizan.atlas.ui.theme.Motion
+import com.mizan.atlas.ui.theme.rememberReducedMotion
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object MapRoute
+
+@Serializable
+data object FeedRoute
+
+@Serializable
+data object MarketsRoute
+
+@Serializable
+data object AlertsRoute
+
+@Serializable
+data object SettingsRoute
+
+private data class TopLevelDestination(
+    val route: Any,
+    val labelRes: Int,
+    val icon: ImageVector,
+)
+
+private val topLevelDestinations = listOf(
+    TopLevelDestination(MapRoute, R.string.nav_map, Icons.Outlined.Public),
+    TopLevelDestination(FeedRoute, R.string.nav_feed, Icons.Outlined.Newspaper),
+    TopLevelDestination(MarketsRoute, R.string.nav_markets, Icons.AutoMirrored.Outlined.ShowChart),
+    TopLevelDestination(AlertsRoute, R.string.nav_alerts, Icons.Outlined.Notifications),
+    TopLevelDestination(SettingsRoute, R.string.nav_settings, Icons.Outlined.Settings),
+)
+
+@Composable
+fun AtlasApp(modifier: Modifier = Modifier) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val reducedMotion = rememberReducedMotion()
+    val adaptiveInfo = currentWindowAdaptiveInfo()
+    val foldPosture = rememberFoldPosture()
+    val destinationItems = topLevelDestinations.map { it to stringResource(it.labelRes) }
+
+    NavigationSuiteScaffold(
+        modifier = modifier.fillMaxSize(),
+        navigationSuiteItems = {
+            destinationItems.forEach { (destination, label) ->
+                val selected = currentDestination?.hasRoute(destination.route::class) == true
+                item(
+                    selected = selected,
+                    onClick = {
+                        navController.navigate(destination.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    icon = { Icon(imageVector = destination.icon, contentDescription = label) },
+                    label = { Text(text = label) },
+                )
+            }
+        },
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = MapRoute,
+                enterTransition = { fadeIn(Motion.standardSpec(reducedMotion)) },
+                exitTransition = { fadeOut(Motion.fastSpec(reducedMotion)) },
+            ) {
+                composable<MapRoute> {
+                    DestinationShell(
+                        title = stringResource(R.string.nav_map),
+                        detail = "Window: ${adaptiveInfo.windowSizeClass.windowWidthSizeClass} | Posture: $foldPosture",
+                        constrainWidth = false,
+                    )
+                }
+                composable<FeedRoute> {
+                    DestinationShell(
+                        title = stringResource(R.string.nav_feed),
+                        detail = "Region-filtered news feed arrives in M3.",
+                        constrainWidth = true,
+                    )
+                }
+                composable<MarketsRoute> {
+                    DestinationShell(
+                        title = stringResource(R.string.nav_markets),
+                        detail = "Indices, FX, commodities, and macro series arrive in M5.",
+                        constrainWidth = false,
+                    )
+                }
+                composable<AlertsRoute> {
+                    DestinationShell(
+                        title = stringResource(R.string.nav_alerts),
+                        detail = "Severity alerts and quiet hours arrive in M4.",
+                        constrainWidth = true,
+                    )
+                }
+                composable<SettingsRoute> {
+                    DestinationShell(
+                        title = stringResource(R.string.nav_settings),
+                        detail = "Layer defaults, units, theme, and attributions.",
+                        constrainWidth = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DestinationShell(
+    title: String,
+    detail: String,
+    constrainWidth: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(AtlasSpacing.md),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .then(if (constrainWidth) Modifier.widthIn(max = AtlasSpacing.maxReadableWidth) else Modifier)
+                .fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberFoldPosture(): String {
+    val activity = if (LocalInspectionMode.current) null else LocalContext.current as? Activity
+    val posture by produceState(initialValue = "Flat", activity) {
+        if (activity != null) {
+            WindowInfoTracker.getOrCreate(activity)
+                .windowLayoutInfo(activity)
+                .collect { layoutInfo ->
+                    val fold = layoutInfo.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+                    value = when {
+                        fold == null -> "Flat"
+                        fold.state == FoldingFeature.State.HALF_OPENED &&
+                            fold.orientation == FoldingFeature.Orientation.HORIZONTAL -> "Tabletop"
+                        fold.state == FoldingFeature.State.HALF_OPENED &&
+                            fold.orientation == FoldingFeature.Orientation.VERTICAL -> "Book"
+                        else -> "Open"
+                    }
+                }
+        }
+    }
+    return posture
+}
+
+@Preview(name = "Compact Dark", widthDp = 411, heightDp = 891, showBackground = true)
+@Composable
+private fun AtlasAppCompactDarkPreview() {
+    AtlasTheme(darkTheme = true) { AtlasApp() }
+}
+
+@Preview(name = "Compact Light", widthDp = 411, heightDp = 891, showBackground = true)
+@Composable
+private fun AtlasAppCompactLightPreview() {
+    AtlasTheme(darkTheme = false) { AtlasApp() }
+}
+
+@Preview(name = "Medium Dark", widthDp = 700, heightDp = 840, showBackground = true)
+@Composable
+private fun AtlasAppMediumDarkPreview() {
+    AtlasTheme(darkTheme = true) { AtlasApp() }
+}
+
+@Preview(name = "Medium Light", widthDp = 700, heightDp = 840, showBackground = true)
+@Composable
+private fun AtlasAppMediumLightPreview() {
+    AtlasTheme(darkTheme = false) { AtlasApp() }
+}
+
+@Preview(name = "Expanded Dark", widthDp = 1200, heightDp = 800, showBackground = true)
+@Composable
+private fun AtlasAppExpandedDarkPreview() {
+    AtlasTheme(darkTheme = true) { AtlasApp() }
+}
+
+@Preview(name = "Expanded Light", widthDp = 1200, heightDp = 800, showBackground = true)
+@Composable
+private fun AtlasAppExpandedLightPreview() {
+    AtlasTheme(darkTheme = false) { AtlasApp() }
+}

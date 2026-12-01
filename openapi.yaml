@@ -1,0 +1,317 @@
+openapi: 3.1.0
+info:
+  title: Atlas API
+  version: 1.0.0
+  description: Backend API for the Atlas global situational-awareness Android app.
+servers:
+  - url: https://atlas-api.workers.dev
+    description: Cloudflare Workers production endpoint (replace with deployed workers.dev URL)
+paths:
+  /v1/manifest:
+    get:
+      operationId: getManifest
+      summary: List available layers with freshness metadata
+      responses:
+        "200":
+          description: Layer manifest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManifestResponse"
+  /v1/layers/{layer}:
+    get:
+      operationId: getLayerFeatures
+      summary: Fetch normalized GeoJSON features for a layer
+      parameters:
+        - name: layer
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/LayerId"
+        - name: since
+          in: query
+          required: false
+          description: ISO 8601 UTC timestamp for delta updates
+          schema:
+            type: string
+            format: date-time
+        - name: bbox
+          in: query
+          required: false
+          description: Bounding box as west,south,east,north
+          schema:
+            type: string
+            pattern: "^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$"
+      responses:
+        "200":
+          description: GeoJSON FeatureCollection (capped at 5000 features per response)
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/AtlasFeatureCollection"
+        "304":
+          description: Not Modified
+        "404":
+          description: Unknown layer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/news:
+    get:
+      operationId: getNews
+      summary: Fetch paginated, deduplicated news items
+      parameters:
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+            default: global
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated news feed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsResponse"
+  /v1/markets:
+    get:
+      operationId: getMarkets
+      summary: Fetch indices, FX, commodities, and macro series snapshot
+      responses:
+        "200":
+          description: Markets and macro snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketsResponse"
+  /v1/devices:
+    post:
+      operationId: registerDevice
+      summary: Register FCM token with alert regions and minimum severity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistrationRequest"
+      responses:
+        "204":
+          description: Device registered
+        "400":
+          description: Invalid registration payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    LayerId:
+      type: string
+      enum:
+        - earthquakes
+        - wildfires
+        - disasters
+        - weather_alerts
+        - conflict
+        - outages
+    LayerStatus:
+      type: object
+      required: [id, updatedAt, count, ttlSeconds]
+      properties:
+        id:
+          $ref: "#/components/schemas/LayerId"
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        count:
+          type: integer
+          minimum: 0
+        ttlSeconds:
+          type: integer
+          minimum: 1
+    ManifestResponse:
+      type: object
+      required: [generatedAt, layers]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        layers:
+          type: array
+          items:
+            $ref: "#/components/schemas/LayerStatus"
+    AtlasFeatureCollection:
+      type: object
+      required: [type, maxFeatures, truncated, features]
+      properties:
+        type:
+          type: string
+          enum: [FeatureCollection]
+        maxFeatures:
+          type: integer
+          enum: [5000]
+        truncated:
+          type: boolean
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/AtlasFeature"
+    AtlasFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type:
+          type: string
+          enum: [Feature]
+        geometry:
+          $ref: "#/components/schemas/PointGeometry"
+        properties:
+          $ref: "#/components/schemas/AtlasFeatureProperties"
+    PointGeometry:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Point]
+        coordinates:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items:
+            type: number
+    AtlasFeatureProperties:
+      type: object
+      required: [id, layer, title, severity, time, source]
+      properties:
+        id:
+          type: string
+        layer:
+          $ref: "#/components/schemas/LayerId"
+        title:
+          type: string
+        severity:
+          type: integer
+          minimum: 0
+          maximum: 4
+        time:
+          type: string
+          format: date-time
+        source:
+          type: string
+        url:
+          type: string
+          nullable: true
+        meta:
+          type: object
+          additionalProperties: true
+    NewsItem:
+      type: object
+      required: [id, title, source, region, publishedAt, url]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+        region:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        url:
+          type: string
+        imageUrl:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+    NewsResponse:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NewsItem"
+        nextCursor:
+          type: string
+          nullable: true
+    MarketSeries:
+      type: object
+      required: [symbol, name, category, price, changePercent, updatedAt, points]
+      properties:
+        symbol:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+          enum: [index, fx, commodity, macro]
+        price:
+          type: number
+        changePercent:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+        points:
+          type: array
+          items:
+            type: number
+    MarketsResponse:
+      type: object
+      required: [updatedAt, series]
+      properties:
+        updatedAt:
+          type: string
+          format: date-time
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketSeries"
+    DeviceRegistrationRequest:
+      type: object
+      required: [fcmToken, regions, minSeverity]
+      properties:
+        fcmToken:
+          type: string
+          minLength: 1
+        regions:
+          type: array
+          items:
+            type: string
+        minSeverity:
+          type: integer
+          minimum: 0
+          maximum: 4
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
