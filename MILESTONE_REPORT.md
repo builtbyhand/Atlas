@@ -1,5 +1,67 @@
 # Milestone Report
 
+## M1: Map Core and Earthquakes Layer (Commit `8f39816`)
+
+### What Was Built
+- **Fixtures (`fixtures/`):** Added real GDELT DOC 2.0 JSON response (`fixtures/gdelt_doc.json`, 2221 bytes, `keys=['articles']`) on retry.
+- **Cloudflare Worker (`worker/`):**
+  - `worker/src/earthquakes.ts`: USGS GeoJSON normalizer (`normalizeUsgsEarthquakes`, `mapMagnitudeToSeverity`) producing `AtlasFeatureCollection` matching `openapi.yaml`.
+  - `worker/src/index.ts`: `scheduled` cron poll (`If-None-Match` ETag check before KV writes) and `GET /v1/layers/{layer}` with `since`, `bbox`, `maxFeatures: 5000` cap, and `ETag`/`304 Not Modified`.
+  - `worker/test/earthquakes.test.ts`: Parser test against `fixtures/usgs_earthquakes.geojson` and `/v1/layers/earthquakes` contract test.
+- **Android App (`app/`):**
+  - `data/model/AtlasModels.kt`: `@Serializable` DTOs and defensive `AtlasGeoJsonParser`.
+  - `data/local/LayerFeatureEntity.kt`, `LayerMetaEntity.kt`, `AtlasDao.kt`, `AtlasDatabase.kt`: Room cache and per-layer freshness metadata.
+  - `data/remote/AtlasApiClient.kt`: Ktor OkHttp client with `If-None-Match` ETag support.
+  - `data/repository/EarthquakeRepository.kt`, `di/AppModule.kt`: Offline-first Room + background refresh repository and Hilt bindings.
+  - `ui/map/MapViewModel.kt`: `@HiltViewModel` managing layer toggle, selection, fly-to target, refresh state, and errors.
+  - `ui/map/MapLibreView.kt`: `AndroidView` + `LifecycleEventObserver`, OpenFreeMap `dark`/`positron` styles, `GeoJsonSource` clustering, severity-driven `CircleLayer`, pulsing selection ring, `animateCamera` fly-to, and `queryRenderedFeatures` tap handling.
+  - `ui/map/MapScreen.kt`, `ui/AtlasApp.kt`: Top `FilterChip` bar with freshness label, reset-north FAB, adaptive detail (`ModalBottomSheet` on Compact, side pane on Medium/Expanded), shared `SeverityBadge`, and Compact/Medium/Expanded Light/Dark `@Preview`s.
+  - `app/src/test/java/com/mizan/atlas/data/model/EarthquakeParserTest.kt`, `ui/map/MapViewModelTest.kt`: Parser and ViewModel unit tests.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+npm notice run atlas-worker@0.1.0 typecheck
+npm notice run tsc --noEmit
+npm notice run atlas-worker@0.1.0 test
+npm notice run vitest run
+
+ RUN  v5.1.2 <repo>/worker
+
+ ✓ test/earthquakes.test.ts (4 tests) 48ms
+ ✓ test/manifest.contract.test.ts (2 tests) 68ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Duration  348ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 2m 28s
+111 actionable tasks: 111 executed
+```
+- **Unit test counts:**
+  - `EarthquakeParserTest`: `tests="3" skipped="0" failures="0" errors="0"`
+  - `MapViewModelTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - `MotionAndTokensTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - Total: **7 passed, 0 skipped, 0 failures, 0 errors**.
+- **APK sizes (informational):** `app-debug.apk` = 74M, `app-release.apk` = 50M.
+
+### Unverified at Runtime
+- MapLibre rendering, OpenFreeMap tile loading, clustering expand/collapse, `animateCamera` fly-to, pulsing selection ring, and adaptive `ModalBottomSheet`/side-pane transitions are **unverified at runtime** (no emulator or device run per Sections 20/21).
+- Live Worker deployment (`wrangler dev` / Cloudflare KV cron polling) and end-to-end Android-to-Worker HTTP calls are **unverified at runtime**.
+
+---
+
 ## M0: Foundations (Commit `10cad36`, updated in follow-up cleanup)
 
 ### What Was Built
