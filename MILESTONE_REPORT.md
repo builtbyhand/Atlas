@@ -1,5 +1,28 @@
 # Milestone Report
 
+## M1 Review Fixes (Commit `9cb2885`)
+
+### What Was Fixed
+- **MapView Lifecycle (`app/src/main/java/com/mizan/atlas/ui/map/MapLibreView.kt`):**
+  - Calls `mapView.onCreate(null)` once before `onStart()`, handles `ON_CREATE` / `ON_START` / `ON_RESUME` / `ON_PAUSE` / `ON_STOP` / `ON_DESTROY`, registers `ComponentCallbacks2` to forward `onLowMemory()` / `onTrimMemory`, and guards `mapView.onDestroy()` with `destroyed` so it runs at most once.
+  - Replaced per-frame `pulseProgress.value` Compose reads with `snapshotFlow { pulseProgress.value }.collectLatest { ... }` inside `LaunchedEffect`, eliminating per-frame recomposition.
+- **Camera Preservation (`MapViewModel.kt`, `MapScreen.kt`, `MapLibreView.kt`):**
+  - Persists `CameraState` (`lat`, `lon`, `zoom`, `bearing`, `tilt`) in `MapViewModel` (`SavedStateHandle`) via `addOnCameraIdleListener` and restores it in `configureInitialMap`. Keeps one `MapView` instance across Compact/Medium/Expanded layout switches.
+- **OpenFreeMap Fixtures (`fixtures/`):** Verified `https://tiles.openfreemap.org/styles/dark` (200 OK, 20967 bytes) and `https://tiles.openfreemap.org/styles/positron` (200 OK, 25209 bytes) and saved `fixtures/openfreemap_dark.json` and `fixtures/openfreemap_positron.json`.
+- **Worker KV & Cron (`worker/src/index.ts`, `worker/test/earthquakes.test.ts`, `worker/wrangler.toml`):**
+  - Consolidated KV to **one key per layer** (`layer:<id>` holding `{ etag, updatedAt, count, ttlSeconds, collection }`), reducing KV writes from 3 per poll to 1.
+  - Updated `User-Agent` URL to `https://github.com/mizan989/Atlas` and added `console.error` logging for non-304/non-ok responses and thrown cron errors.
+- **Docs:** Added `DESIGN_SPEC.md`, cleaned up resolved items in `OPEN_QUESTIONS.md`, and added KV setup and `wrangler deploy` steps in `README.md` and `worker/wrangler.toml`.
+
+### Build, Test, and Lint Output
+- **Worker (`cd worker && npm run typecheck && npm test`):** `Test Files 2 passed (2)`, `Tests 7 passed (7)` (`earthquakes.test.ts`: 5, `manifest.contract.test.ts`: 2).
+- **Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease --rerun-tasks --console=plain`):** `BUILD SUCCESSFUL in 2m 50s` (`111 actionable tasks: 111 executed`), `:app:detekt` passed with 0 issues, **7/7 unit tests passed** (`EarthquakeParserTest`: 3, `MapViewModelTest`: 2, `MotionAndTokensTest`: 2).
+
+### Unverified at Runtime
+- MapView lifecycle transitions, `onLowMemory`, camera preservation across rotation/fold/resize, zero-recomposition pulse, and live Worker KV/cron execution remain **unverified at runtime**.
+
+---
+
 ## M1: Map Core and Earthquakes Layer (Commit `8f39816`)
 
 ### What Was Built
