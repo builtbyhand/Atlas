@@ -11,7 +11,12 @@ import {
   parseRssFeed,
   queryNewsItems,
 } from "../src/news";
-import worker, { type Env, pollNewsToKv, selectFirmsRegionBbox } from "../src/index";
+import worker, {
+  type Env,
+  pollNewsToKv,
+  pollWildfiresToKv,
+  selectFirmsRegionBbox,
+} from "../src/index";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const gdeltFixture = JSON.parse(
@@ -184,5 +189,103 @@ describe("M3 news parsers, deduplication, and /v1/news endpoint", () => {
       selectFirmsRegionBbox(new Date("2026-12-02T01:50:00.000Z")),
     ]);
     expect(boxes.size).toBe(4);
+  });
+
+  it("merges wildfire regional polls into one stored layer without overwriting other regions", async () => {
+    const kv = makeMockKv();
+    const env: Env = { ATLAS_KV: kv, NASA_FIRMS_MAP_KEY: "test-key" };
+
+    const americasCsv = [
+      "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight",
+      "-15.1000,-55.2000,320.0,1.0,1.0,2026-12-02,0010,Terra,MODIS,85,6.1NRT,295.0,110.0,D",
+    ].join("\n");
+    const europeCsv = [
+      "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight",
+      "38.4000,22.1000,315.0,1.0,1.0,2026-12-02,0040,Aqua,MODIS,65,6.1NRT,292.0,45.0,D",
+    ].join("\n");
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+      if (url.includes("-170,-60,-30,75")) {
+        return new Response(americasCsv, { status: 200 });
+      }
+      return new Response(europeCsv, { status: 200 });
+    };
+
+    await pollWildfiresToKv(env, mockFetch, new Date("2026-12-02T00:12:00.000Z"));
+    await pollWildfiresToKv(env, mockFetch, new Date("2026-12-02T00:42:00.000Z"));
+
+    const res = await worker.fetch(new Request("https://atlas.example/v1/layers/wildfires"), env);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { features: Array<{ properties: { id: string } }> };
+    const ids = body.features.map((f) => f.properties.id);
+    expect(ids).toHaveLength(2);
+    expect(ids.some((id) => id.includes("-15.1000_-55.2000"))).toBe(true);
+    expect(ids.some((id) => id.includes("38.4000_22.1000"))).toBe(true);
+  });
+
+  it("merges new news items with previous KV items in a 48h window and preserves cache on empty poll", async () => {
+    const kv = makeMockKv();
+    const env: Env = { ATLAS_KV: kv };
+
+    const initialStored = {
+      etag: "\"prev\"",
+      updatedAt: "2026-12-02T08:00:00.000Z",
+      count: 2,
+      ttlSeconds: 1800,
+      items: [
+        {
+          id: "news:recent",
+          title: "Recent Story Within 48h",
+          source: "BBC News",
+          region: "europe",
+          publishedAt: "2026-12-01T12:00:00.000Z",
+          url: "https://example.com/recent",
+        },
+        {
+          id: "news:expired",
+          title: "Expired Story Older Than 48h",
+          source: "BBC News",
+          region: "global",
+          publishedAt: "2026-11-29T00:00:00.000Z",
+          url: "https://example.com/expired",
+        },
+      ],
+    };
+    await kv.put("news", JSON.stringify(initialStored));
+
+    const failingFetch: typeof fetch = async () => new Response("error", { status: 503 });
+    await pollNewsToKv(env, failingFetch, new Date("2026-12-02T10:25:00.000Z"));
+
+    const afterFailure = await worker.fetch(new Request("https://atlas.example/v1/news"), env);
+    const afterFailureBody = (await afterFailure.json()) as NewsResponse;
+    expect(afterFailureBody.items).toHaveLength(2);
+
+    const singleFeedFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+      if (url === DEFAULT_NEWS_FEEDS[0].url) {
+        return new Response(
+          `<rss><channel><item><title>Fresh Headline</title><link>https://example.com/fresh</link><pubDate>Wed, 02 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>`,
+          { status: 200 },
+        );
+      }
+      return new Response("error", { status: 503 });
+    };
+
+    await pollNewsToKv(env, singleFeedFetch, new Date("2026-12-02T10:55:00.000Z"));
+    const afterMerge = await worker.fetch(new Request("https://atlas.example/v1/news"), env);
+    const afterMergeBody = (await afterMerge.json()) as NewsResponse;
+    const titles = afterMergeBody.items.map((i) => i.title);
+    expect(titles).toContain("Fresh Headline");
+    expect(titles).toContain("Recent Story Within 48h");
+    expect(titles).not.toContain("Expired Story Older Than 48h");
   });
 });

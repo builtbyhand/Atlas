@@ -142,6 +142,7 @@ export const GDELT_DOC_URL =
   "https://api.gdeltproject.org/api/v2/doc/doc?query=sourcelang:eng&mode=artlist&maxrecords=50&format=json";
 
 export const MAX_NEWS_ITEMS_STORED = 250;
+export const NEWS_RETENTION_HOURS = 48;
 export const DEFAULT_NEWS_PAGE_LIMIT = 30;
 export const MAX_NEWS_PAGE_LIMIT = 100;
 
@@ -226,6 +227,9 @@ function parseGdeltSeendate(raw: string | undefined, fallbackIso: string): strin
 
 function canonicalizeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
+  if (!trimmed.includes("?") && !trimmed.includes("#")) {
+    return trimmed.endsWith("/") && trimmed.length > 10 ? trimmed.slice(0, -1) : trimmed;
+  }
   try {
     const url = new URL(trimmed);
     for (const key of [...url.searchParams.keys()]) {
@@ -348,16 +352,19 @@ function mapCountryToRegion(country: string | undefined): string {
   return "global";
 }
 
+export const DEFAULT_MAX_ITEMS_PER_FEED = 10;
+
 export function parseRssFeed(
   xmlText: string,
   feed: Pick<FeedDefinition, "id" | "source" | "region">,
   nowIso = new Date().toISOString(),
+  maxItems = DEFAULT_MAX_ITEMS_PER_FEED,
 ): NewsItem[] {
   const items: NewsItem[] = [];
   ITEM_BLOCK_RE.lastIndex = 0;
 
   let match: RegExpExecArray | null;
-  while ((match = ITEM_BLOCK_RE.exec(xmlText)) !== null) {
+  while (items.length < maxItems && (match = ITEM_BLOCK_RE.exec(xmlText)) !== null) {
     const block = match[1];
     const title = stripHtmlAndCollapse(extractTag(block, "title"), 240);
     const rawLink = extractTag(block, "link") || extractTag(block, "guid");
@@ -513,4 +520,27 @@ export function queryNewsItems(
   return nextOffset < filtered.length
     ? { items: slice, nextCursor: String(nextOffset) }
     : { items: slice };
+}
+
+export function mergeNewsWithWindow(
+  incoming: NewsItem[],
+  existing: NewsItem[],
+  now: Date = new Date(),
+  maxItems = MAX_NEWS_ITEMS_STORED,
+): NewsItem[] {
+  if (incoming.length === 0 && existing.length > 0) {
+    return existing;
+  }
+
+  const cutoffMs = now.getTime() - NEWS_RETENTION_HOURS * 60 * 60 * 1000;
+  const withinWindow = [...incoming, ...existing].filter((item) => {
+    const publishedMs = Date.parse(item.publishedAt);
+    return !Number.isNaN(publishedMs) && publishedMs >= cutoffMs;
+  });
+
+  const merged = deduplicateAndSortNews(withinWindow, maxItems);
+  if (merged.length === 0 && existing.length > 0) {
+    return existing;
+  }
+  return merged;
 }

@@ -43,6 +43,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -53,7 +57,9 @@ import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneSca
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +102,7 @@ fun FeedScreen(
         onLoadMore = viewModel::loadMore,
         onArticleSelected = viewModel::selectArticle,
         onOpenArticle = { url -> openInCustomTab(context, url) },
+        onDismissError = viewModel::dismissError,
         modifier = modifier,
     )
 }
@@ -109,8 +116,25 @@ fun FeedContent(
     onLoadMore: () -> Unit,
     onArticleSelected: (String?) -> Unit,
     onOpenArticle: (String) -> Unit,
+    onDismissError: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val retryLabel = stringResource(R.string.state_retry)
+    LaunchedEffect(state.bannerError) {
+        val error = state.bannerError ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = error,
+            actionLabel = retryLabel,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            onRefresh()
+        } else {
+            onDismissError()
+        }
+    }
+
     val displayState = when (val content = state.contentState) {
         is UiState.Empty -> UiState.Empty(
             reason = stringResource(R.string.feed_empty_title),
@@ -119,34 +143,40 @@ fun FeedContent(
         else -> content
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        FeedSearchHeader(
-            query = state.searchQuery,
-            onQueryChange = onSearchQueryChanged,
-        )
-        RegionFilterRow(
-            selectedRegion = state.selectedRegion,
-            onRegionSelected = onRegionSelected,
-        )
-        StateHost(
-            state = displayState,
-            onRetry = onRefresh,
-            onEmptyAction = onRefresh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) { items ->
-            FeedListDetailBody(
-                items = items,
-                isRefreshing = state.isRefreshing,
-                hasMore = state.hasMore,
-                selectedArticleId = state.selectedArticleId,
-                onRefresh = onRefresh,
-                onLoadMore = onLoadMore,
-                onArticleSelected = onArticleSelected,
-                onOpenArticle = onOpenArticle,
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            FeedSearchHeader(
+                query = state.searchQuery,
+                onQueryChange = onSearchQueryChanged,
             )
+            RegionFilterRow(
+                selectedRegion = state.selectedRegion,
+                onRegionSelected = onRegionSelected,
+            )
+            StateHost(
+                state = displayState,
+                onRetry = onRefresh,
+                onEmptyAction = onRefresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) { items ->
+                FeedListDetailBody(
+                    items = items,
+                    isRefreshing = state.isRefreshing,
+                    hasMore = state.hasMore,
+                    selectedArticleId = state.selectedArticleId,
+                    onRefresh = onRefresh,
+                    onLoadMore = onLoadMore,
+                    onArticleSelected = onArticleSelected,
+                    onOpenArticle = onOpenArticle,
+                )
+            }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 

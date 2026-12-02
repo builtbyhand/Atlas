@@ -7,8 +7,8 @@ import {
 } from "./earthquakes";
 import {
   DEFAULT_NEWS_FEEDS,
-  deduplicateAndSortNews,
   GDELT_DOC_URL,
+  mergeNewsWithWindow,
   type NewsItem,
   parseGdeltDocJson,
   parseRssFeed,
@@ -16,7 +16,11 @@ import {
   type StoredNewsRecord,
 } from "./news";
 import { normalizeNwsAlerts } from "./weatherAlerts";
-import { FREE_PLAN_FIRMS_ROW_CAP, normalizeFirmsCsv } from "./wildfires";
+import {
+  FREE_PLAN_FIRMS_ROW_CAP,
+  mergeRegionalWildfires,
+  normalizeFirmsCsv,
+} from "./wildfires";
 
 export type { LayerId, AtlasFeature, AtlasFeatureCollection } from "./earthquakes";
 export type { NewsItem, NewsResponse } from "./news";
@@ -202,17 +206,15 @@ async function pollLayerToKv(
 
     const bodyText = await response.text();
     const normalized = parseBody(bodyText);
-    const nextEtag = response.headers.get("etag") ?? computeWeakEtag(JSON.stringify(normalized));
+    const collectionJson = JSON.stringify(normalized);
+    const nextEtag = response.headers.get("etag") ?? computeWeakEtag(collectionJson);
 
     if (env.ATLAS_KV && nextEtag !== prevEtag) {
-      const record: StoredLayerRecord = {
-        etag: nextEtag,
-        updatedAt: new Date().toISOString(),
-        count: normalized.features.length,
-        ttlSeconds,
-        collection: normalized,
-      };
-      await env.ATLAS_KV.put(`layer:${layer}`, JSON.stringify(record));
+      const updatedAt = new Date().toISOString();
+      const kvPayload =
+        `{"etag":${JSON.stringify(nextEtag)},"updatedAt":${JSON.stringify(updatedAt)},` +
+        `"count":${normalized.features.length},"ttlSeconds":${ttlSeconds},"collection":${collectionJson}}`;
+      await env.ATLAS_KV.put(`layer:${layer}`, kvPayload);
     }
   } catch (error) {
     console.error(`[cron:${layer}] poll failed`, error);
@@ -255,16 +257,16 @@ export async function pollWeatherAlertsToKv(env: Env, fetcher: typeof fetch = fe
   );
 }
 
-const FIRMS_REGIONAL_BBOXES = [
-  "-170,-60,-30,75", // Americas
-  "-25,-40,65,72",  // Europe & Africa
-  "65,-50,180,75",  // Asia & Oceania
-  "25,5,95,45",     // Middle East & South Asia
+const FIRMS_REGIONAL_SLOTS = [
+  { id: "americas", bbox: "-170,-60,-30,75" },
+  { id: "europe_africa", bbox: "-25,-40,65,72" },
+  { id: "asia_oceania", bbox: "65,-50,180,75" },
+  { id: "middle_east_south_asia", bbox: "25,5,95,45" },
 ] as const;
 
 export function selectFirmsRegionBbox(now: Date = new Date()): string {
   const slot = Math.floor(now.getTime() / (30 * 60 * 1000));
-  return FIRMS_REGIONAL_BBOXES[slot % FIRMS_REGIONAL_BBOXES.length];
+  return FIRMS_REGIONAL_SLOTS[slot % FIRMS_REGIONAL_SLOTS.length].bbox;
 }
 
 export async function pollWildfiresToKv(
@@ -277,15 +279,23 @@ export async function pollWildfiresToKv(
     console.warn("[cron:wildfires] NASA_FIRMS_MAP_KEY not configured; skipping poll");
     return;
   }
-  const bbox = selectFirmsRegionBbox(now);
-  // Regional bbox + 1,000-row cap keeps MODIS_NRT within the 10 ms Free-plan CPU limit.
-  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/${bbox}/1`;
+  const slotIndex = Math.floor(now.getTime() / (30 * 60 * 1000)) % FIRMS_REGIONAL_SLOTS.length;
+  const regionSlot = FIRMS_REGIONAL_SLOTS[slotIndex];
+  const existing = await readStoredLayer("wildfires", env);
+  const existingFeatures = existing?.collection.features ?? [];
+
+  // Regional bbox + 1,000-row cap keeps MODIS_NRT within the 10 ms Free-plan CPU limit,
+  // while merging into the single stored wildfires layer preserves the other 3 regions.
+  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/${regionSlot.bbox}/1`;
   await pollLayerToKv(
     "wildfires",
     firmsUrl,
     1800,
     "text/csv",
-    (text) => normalizeFirmsCsv(text, FREE_PLAN_FIRMS_ROW_CAP),
+    (text) => {
+      const regional = normalizeFirmsCsv(text, FREE_PLAN_FIRMS_ROW_CAP);
+      return mergeRegionalWildfires(existingFeatures, regional.features, regionSlot.id, now);
+    },
     env,
     fetcher
   );
@@ -343,16 +353,24 @@ export async function pollNewsToKv(
     console.error("[cron:news] GDELT fetch error:", err);
   }
 
-  const items = deduplicateAndSortNews(collected);
-  const body = JSON.stringify(items);
-  const record: StoredNewsRecord = {
-    etag: computeWeakEtag(body),
-    updatedAt: nowIso,
-    count: items.length,
-    ttlSeconds: 1800,
-    items,
-  };
-  await env.ATLAS_KV.put("news", JSON.stringify(record));
+  const existingItems = await getStoredNewsItems(env);
+  if (collected.length === 0 && existingItems.length > 0) {
+    console.warn("[cron:news] All upstream fetches returned 0 items; preserving existing KV news");
+    return;
+  }
+
+  const items = mergeNewsWithWindow(collected, existingItems, now);
+  if (items.length === 0) {
+    console.warn("[cron:news] No news items after merge; skipping KV write");
+    return;
+  }
+
+  const itemsJson = JSON.stringify(items);
+  const etag = computeWeakEtag(itemsJson);
+  const kvPayload =
+    `{"etag":${JSON.stringify(etag)},"updatedAt":${JSON.stringify(nowIso)},` +
+    `"count":${items.length},"ttlSeconds":1800,"items":${itemsJson}}`;
+  await env.ATLAS_KV.put("news", kvPayload);
 }
 
 async function getStoredNewsItems(env: Env): Promise<NewsItem[]> {
@@ -455,12 +473,18 @@ export default {
     const tasks: Array<Promise<void>> = [];
 
     if (minute % 15 === 0) {
-      tasks.push(pollEarthquakesToKv(env), pollWeatherAlertsToKv(env));
+      tasks.push(pollEarthquakesToKv(env));
+    }
+    if (minute % 15 === 5) {
+      tasks.push(pollWeatherAlertsToKv(env));
     }
     if (minute === 10 || minute === 40) {
-      tasks.push(pollDisastersToKv(env), pollNewsToKv(env, fetch, scheduledDate));
+      tasks.push(pollDisastersToKv(env));
     }
-    if (minute === 20 || minute === 50) {
+    if (minute === 25 || minute === 55) {
+      tasks.push(pollNewsToKv(env, fetch, scheduledDate));
+    }
+    if (minute === 12 || minute === 42) {
       tasks.push(pollWildfiresToKv(env, fetch, scheduledDate));
     }
 

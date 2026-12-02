@@ -129,3 +129,54 @@ export function normalizeFirmsCsv(
     features,
   };
 }
+
+export function mergeRegionalWildfires(
+  existingFeatures: AtlasFeature[],
+  incomingFeatures: AtlasFeature[],
+  regionSlotId: string,
+  now: Date = new Date(),
+  maxFeatures = MAX_FEATURES_PER_RESPONSE,
+): AtlasFeatureCollection {
+  const cutoffMs = now.getTime() - 24 * 60 * 60 * 1000;
+  const byId = new Map<string, AtlasFeature>();
+
+  for (const feature of incomingFeatures) {
+    const tagged: AtlasFeature = {
+      ...feature,
+      properties: {
+        ...feature.properties,
+        meta: {
+          ...feature.properties.meta,
+          regionSlot: regionSlotId,
+        },
+      },
+    };
+    byId.set(tagged.properties.id, tagged);
+  }
+
+  for (const feature of existingFeatures) {
+    const existingSlot = feature.properties.meta?.regionSlot;
+    if (existingSlot === regionSlotId) continue;
+    const parsedTime = Date.parse(feature.properties.time);
+    if (!Number.isNaN(parsedTime) && parsedTime < cutoffMs) continue;
+    if (!byId.has(feature.properties.id)) {
+      byId.set(feature.properties.id, feature);
+    }
+  }
+
+  const merged = [...byId.values()].sort((a, b) => {
+    const sevDiff = b.properties.severity - a.properties.severity;
+    if (sevDiff !== 0) return sevDiff;
+    const frpA = typeof a.properties.meta?.frp === "number" ? a.properties.meta.frp : -1;
+    const frpB = typeof b.properties.meta?.frp === "number" ? b.properties.meta.frp : -1;
+    return frpB - frpA;
+  });
+
+  const cap = Math.min(maxFeatures, MAX_FEATURES_PER_RESPONSE);
+  return {
+    type: "FeatureCollection",
+    maxFeatures: MAX_FEATURES_PER_RESPONSE,
+    truncated: merged.length > cap,
+    features: merged.slice(0, cap),
+  };
+}

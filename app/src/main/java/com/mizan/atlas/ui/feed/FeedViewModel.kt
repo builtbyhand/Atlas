@@ -1,5 +1,6 @@
 package com.mizan.atlas.ui.feed
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mizan.atlas.data.model.NewsItem
@@ -9,6 +10,7 @@ import com.mizan.atlas.data.repository.NewsRepository
 import com.mizan.atlas.ui.components.UiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,7 @@ data class FeedUiState(
     val isRefreshing: Boolean = false,
     val hasMore: Boolean = false,
     val selectedArticleId: String? = null,
+    val bannerError: String? = null,
     val contentState: UiState<List<NewsItem>> = UiState.Loading,
 )
 
@@ -31,14 +34,25 @@ data class FeedUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedViewModel @Inject constructor(
     private val repository: NewsRepository,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val selectedRegion = MutableStateFlow(NewsRegion.GLOBAL)
-    private val searchQuery = MutableStateFlow("")
+    private val selectedRegion = MutableStateFlow(
+        NewsRegion.fromCode(savedStateHandle.get<String>(KEY_REGION)),
+    )
+    private val searchQuery = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_SEARCH_QUERY).orEmpty(),
+    )
+    private val selectedArticleId = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_SELECTED_ARTICLE_ID),
+    )
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
     private val nextCursor = MutableStateFlow<String?>(null)
-    private val selectedArticleId = MutableStateFlow<String?>(null)
+
+    private var refreshJob: Job? = null
+    private var loadMoreJob: Job? = null
+    private var requestGeneration: Long = 0L
 
     private val itemsFlow = selectedRegion.flatMapLatest { region ->
         repository.observeNews(region)
@@ -74,12 +88,17 @@ class FeedViewModel @Inject constructor(
             isRefreshing = meta.refreshing,
             hasMore = meta.cursor != null,
             selectedArticleId = meta.selectedId,
+            bannerError = if (filtered.isNotEmpty()) meta.error else null,
             contentState = contentState,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = FeedUiState(),
+        initialValue = FeedUiState(
+            selectedRegion = selectedRegion.value,
+            searchQuery = searchQuery.value,
+            selectedArticleId = selectedArticleId.value,
+        ),
     )
 
     init {
@@ -89,44 +108,67 @@ class FeedViewModel @Inject constructor(
     fun selectRegion(region: NewsRegion) {
         if (selectedRegion.value == region) return
         selectedRegion.value = region
+        savedStateHandle[KEY_REGION] = region.code
         nextCursor.value = null
-        selectedArticleId.value = null
+        errorMessage.value = null
+        selectArticle(null)
         refresh(region)
     }
 
     fun updateSearchQuery(query: String) {
         searchQuery.value = query
+        savedStateHandle[KEY_SEARCH_QUERY] = query
     }
 
     fun selectArticle(articleId: String?) {
         selectedArticleId.value = articleId
+        savedStateHandle[KEY_SELECTED_ARTICLE_ID] = articleId
+    }
+
+    fun dismissError() {
+        errorMessage.value = null
     }
 
     fun refresh(region: NewsRegion = selectedRegion.value) {
-        if (isRefreshing.value) return
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        loadMoreJob?.cancel()
+        val gen = ++requestGeneration
+        refreshJob = viewModelScope.launch {
             isRefreshing.value = true
             errorMessage.value = null
-            when (val result = repository.refresh(region)) {
-                is NewsRefreshResult.Success -> nextCursor.value = result.nextCursor
-                is NewsRefreshResult.Error -> errorMessage.value = result.message
+            val result = repository.refresh(region)
+            if (gen == requestGeneration && selectedRegion.value == region) {
+                when (result) {
+                    is NewsRefreshResult.Success -> nextCursor.value = result.nextCursor
+                    is NewsRefreshResult.Error -> errorMessage.value = result.message
+                }
+                isRefreshing.value = false
             }
-            isRefreshing.value = false
         }
     }
 
     fun loadMore() {
         val cursor = nextCursor.value ?: return
-        if (isRefreshing.value) return
+        if (isRefreshing.value || loadMoreJob?.isActive == true) return
         val region = selectedRegion.value
-        viewModelScope.launch {
+        val gen = requestGeneration
+        loadMoreJob = viewModelScope.launch {
             isRefreshing.value = true
-            when (val result = repository.loadMore(region, cursor)) {
-                is NewsRefreshResult.Success -> nextCursor.value = result.nextCursor
-                is NewsRefreshResult.Error -> errorMessage.value = result.message
+            val result = repository.loadMore(region, cursor)
+            if (gen == requestGeneration && selectedRegion.value == region) {
+                when (result) {
+                    is NewsRefreshResult.Success -> nextCursor.value = result.nextCursor
+                    is NewsRefreshResult.Error -> errorMessage.value = result.message
+                }
+                isRefreshing.value = false
             }
-            isRefreshing.value = false
         }
+    }
+
+    companion object {
+        const val KEY_REGION = "feed_region"
+        const val KEY_SEARCH_QUERY = "feed_search_query"
+        const val KEY_SELECTED_ARTICLE_ID = "feed_selected_article_id"
     }
 }
 
