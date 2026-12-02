@@ -3,6 +3,7 @@ package com.mizan.atlas.ui.map
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color
+import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -54,14 +55,31 @@ import org.maplibre.geojson.Point
 private const val STYLE_DARK_URL = "https://tiles.openfreemap.org/styles/dark"
 private const val STYLE_LIGHT_URL = "https://tiles.openfreemap.org/styles/positron"
 
-private const val SOURCE_EARTHQUAKES = "atlas-earthquakes-source"
 private const val SOURCE_SELECTED = "atlas-selected-source"
-private const val LAYER_UNCLUSTERED = "atlas-eq-unclustered"
-private const val LAYER_CLUSTER_COUNT = "atlas-eq-cluster-count"
-private const val LAYER_SELECTED_PULSE = "atlas-eq-selected-pulse"
+private const val LAYER_SELECTED_PULSE = "atlas-selected-pulse"
+
+private fun sourceId(layer: MapLayer) = "atlas-source-${layer.id}"
+private fun unclusteredLayerId(layer: MapLayer) = "atlas-unclustered-${layer.id}"
+private fun clusterLayerId(layer: MapLayer, band: Int) = "atlas-cluster-${layer.id}-$band"
+private fun clusterCountLayerId(layer: MapLayer) = "atlas-cluster-count-${layer.id}"
+
+private data class LayerVisualSpec(
+    val strokeColor: Int,
+    val strokeWidth: Float,
+    val radiusOffset: Float,
+    val baseOpacity: Float,
+)
+
+private fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
+    MapLayer.EARTHQUAKES -> LayerVisualSpec(Color.WHITE, 1.25f, 0f, 1.0f)
+    MapLayer.WILDFIRES -> LayerVisualSpec(Color.rgb(255, 213, 79), 1.75f, -1f, 0.95f)
+    MapLayer.DISASTERS -> LayerVisualSpec(Color.rgb(11, 14, 17), 2.25f, 2f, 1.0f)
+    MapLayer.WEATHER_ALERTS -> LayerVisualSpec(Color.rgb(144, 202, 249), 1.75f, 1f, 0.8f)
+}
 
 @Composable
 fun MapLibreView(
+    enabledLayers: Set<MapLayer>,
     features: List<MapFeature>,
     selectedFeature: MapFeature?,
     initialCamera: CameraState,
@@ -101,13 +119,14 @@ fun MapLibreView(
     LaunchedEffect(mapLibreMap, styleUrl) {
         val map = mapLibreMap ?: return@LaunchedEffect
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
-            ensureEarthquakeLayers(style)
+            ensureAllMapLayers(style)
             loadedStyle = style
         }
     }
 
     MapLibreSourceEffects(
         loadedStyle = loadedStyle,
+        enabledLayers = enabledLayers,
         features = features,
         selectedFeature = selectedFeature,
         reducedMotion = reducedMotion,
@@ -124,6 +143,9 @@ fun MapLibreView(
     AndroidView(
         factory = {
             mapView.apply {
+                setOnGenericMotionListener { _, event ->
+                    handleScrollWheelZoom(mapLibreMap, event)
+                }
                 getMapAsync { map ->
                     mapLibreMap = map
                     configureInitialMap(
@@ -143,6 +165,20 @@ fun MapLibreView(
     )
 }
 
+private fun handleScrollWheelZoom(map: MapLibreMap?, event: MotionEvent): Boolean {
+    val vScroll = if (map != null && event.action == MotionEvent.ACTION_SCROLL) {
+        event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+    } else {
+        0f
+    }
+    return if (map != null && vScroll != 0f) {
+        map.moveCamera(CameraUpdateFactory.zoomBy(vScroll.toDouble() * 0.75))
+        true
+    } else {
+        false
+    }
+}
+
 @Composable
 private fun MapPreviewPlaceholder(featureCount: Int, modifier: Modifier = Modifier) {
     Box(
@@ -152,7 +188,7 @@ private fun MapPreviewPlaceholder(featureCount: Int, modifier: Modifier = Modifi
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "MapLibre Vector Canvas ($featureCount earthquakes)",
+            text = "MapLibre Vector Canvas ($featureCount features)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -203,7 +239,7 @@ private fun MapLibreLifecycleEffect(mapView: MapView) {
 
         val memoryCallbacks = object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !destroyed) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !destroyed) {
                     mapView.onLowMemory()
                 }
             }
@@ -231,35 +267,55 @@ private fun MapLibreLifecycleEffect(mapView: MapView) {
 @Composable
 private fun MapLibreSourceEffects(
     loadedStyle: Style?,
+    enabledLayers: Set<MapLayer>,
     features: List<MapFeature>,
     selectedFeature: MapFeature?,
     reducedMotion: Boolean,
 ) {
     val pulseProgress = remember { Animatable(0f) }
-    val layerFade = remember { Animatable(1f) }
+    var previousEnabled by remember { mutableStateOf<Set<MapLayer>>(emptySet()) }
 
-    LaunchedEffect(loadedStyle, features, reducedMotion) {
+    LaunchedEffect(loadedStyle, features, enabledLayers) {
         val style = loadedStyle ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(SOURCE_EARTHQUAKES)?.setGeoJson(toFeatureCollection(features))
-        val unclustered = style.getLayerAs<CircleLayer>(LAYER_UNCLUSTERED) ?: return@LaunchedEffect
-        if (reducedMotion) {
-            layerFade.snapTo(1f)
-            unclustered.setProperties(PropertyFactory.circleOpacity(1f))
-        } else {
-            layerFade.snapTo(0f)
-            val fadeJob = launch {
-                snapshotFlow { layerFade.value }.collectLatest { alpha ->
-                    unclustered.setProperties(
-                        PropertyFactory.circleOpacity(alpha),
-                        PropertyFactory.circleStrokeOpacity(alpha),
+        val grouped = features.groupBy { it.layer }
+        MapLayer.entries.forEach { layer ->
+            val layerFeatures = if (layer in enabledLayers) grouped[layer.id].orEmpty() else emptyList()
+            style.getSourceAs<GeoJsonSource>(sourceId(layer))?.setGeoJson(toFeatureCollection(layerFeatures))
+        }
+    }
+
+    // Fade in only newly enabled layers, never on background data refreshes.
+    LaunchedEffect(loadedStyle, enabledLayers, reducedMotion) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val newlyEnabled = enabledLayers - previousEnabled
+        previousEnabled = enabledLayers
+
+        newlyEnabled.forEach { layer ->
+            val spec = visualSpecFor(layer)
+            val unclustered = style.getLayerAs<CircleLayer>(unclusteredLayerId(layer)) ?: return@forEach
+            if (reducedMotion) {
+                unclustered.setProperties(
+                    PropertyFactory.circleOpacity(spec.baseOpacity),
+                    PropertyFactory.circleStrokeOpacity(1f),
+                )
+            } else {
+                launch {
+                    val fade = Animatable(0f)
+                    val job = launch {
+                        snapshotFlow { fade.value }.collectLatest { t ->
+                            unclustered.setProperties(
+                                PropertyFactory.circleOpacity(spec.baseOpacity * t),
+                                PropertyFactory.circleStrokeOpacity(t),
+                            )
+                        }
+                    }
+                    fade.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = Motion.STANDARD_MS, easing = Motion.standardEasing),
                     )
+                    job.cancel()
                 }
             }
-            layerFade.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = Motion.STANDARD_MS, easing = Motion.standardEasing),
-            )
-            fadeJob.cancel()
         }
     }
 
@@ -353,15 +409,18 @@ private fun configureInitialMap(
             onCameraIdle(target.latitude, target.longitude, pos.zoom, pos.bearing, pos.tilt)
         }
     }
+    val queryLayerIds = buildList {
+        MapLayer.entries.forEach { layer ->
+            add(unclusteredLayerId(layer))
+            add(clusterLayerId(layer, 0))
+            add(clusterLayerId(layer, 1))
+            add(clusterLayerId(layer, 2))
+        }
+    }.toTypedArray()
+
     map.addOnMapClickListener { latLng ->
         val screenPoint = map.projection.toScreenLocation(latLng)
-        val hits = map.queryRenderedFeatures(
-            screenPoint,
-            LAYER_UNCLUSTERED,
-            "atlas-eq-cluster-0",
-            "atlas-eq-cluster-1",
-            "atlas-eq-cluster-2",
-        )
+        val hits = map.queryRenderedFeatures(screenPoint, *queryLayerIds)
         handleFeatureTap(map, latLng, hits.firstOrNull(), reducedMotion, onFeatureClick, onEmptyClick)
         true
     }
@@ -394,31 +453,43 @@ private fun handleFeatureTap(
     }
 }
 
-private fun ensureEarthquakeLayers(style: Style) {
-    ensureSources(style)
-    ensureClusterLayers(style)
-    ensureUnclusteredAndPulseLayers(style)
-}
-
-private fun ensureSources(style: Style) {
-    if (style.getSource(SOURCE_EARTHQUAKES) == null) {
-        style.addSource(
-            GeoJsonSource(
-                SOURCE_EARTHQUAKES,
-                FeatureCollection.fromFeatures(emptyArray()),
-                GeoJsonOptions()
-                    .withCluster(true)
-                    .withClusterMaxZoom(14)
-                    .withClusterRadius(50),
-            ),
-        )
+private fun ensureAllMapLayers(style: Style) {
+    MapLayer.entries.forEach { layer ->
+        val srcId = sourceId(layer)
+        if (style.getSource(srcId) == null) {
+            style.addSource(
+                GeoJsonSource(
+                    srcId,
+                    FeatureCollection.fromFeatures(emptyArray()),
+                    GeoJsonOptions()
+                        .withCluster(true)
+                        .withClusterMaxZoom(14)
+                        .withClusterRadius(50),
+                ),
+            )
+        }
+        ensureClusterLayersFor(style, layer, srcId)
+        ensureUnclusteredLayerFor(style, layer, srcId)
     }
+
     if (style.getSource(SOURCE_SELECTED) == null) {
         style.addSource(GeoJsonSource(SOURCE_SELECTED, FeatureCollection.fromFeatures(emptyArray())))
     }
+    if (style.getLayer(LAYER_SELECTED_PULSE) == null) {
+        val pulse = CircleLayer(LAYER_SELECTED_PULSE, SOURCE_SELECTED)
+        pulse.setProperties(
+            PropertyFactory.circleColor(AtlasColors.DarkPrimary.toArgb()),
+            PropertyFactory.circleOpacity(0f),
+            PropertyFactory.circleStrokeColor(AtlasColors.DarkPrimary.toArgb()),
+            PropertyFactory.circleStrokeWidth(2f),
+            PropertyFactory.circleRadius(12f),
+        )
+        style.addLayer(pulse)
+    }
 }
 
-private fun ensureClusterLayers(style: Style) {
+private fun ensureClusterLayersFor(style: Style, mapLayer: MapLayer, srcId: String) {
+    val spec = visualSpecFor(mapLayer)
     val clusterBands = listOf(
         Triple(50, AtlasColors.Severity3.toArgb(), 22f),
         Triple(10, AtlasColors.Severity2.toArgb(), 18f),
@@ -426,14 +497,14 @@ private fun ensureClusterLayers(style: Style) {
     )
 
     clusterBands.forEachIndexed { index, (minCount, colorArgb, radius) ->
-        val layerId = "atlas-eq-cluster-$index"
+        val layerId = clusterLayerId(mapLayer, index)
         if (style.getLayer(layerId) == null) {
-            val layer = CircleLayer(layerId, SOURCE_EARTHQUAKES)
+            val layer = CircleLayer(layerId, srcId)
             layer.setProperties(
                 PropertyFactory.circleColor(colorArgb),
                 PropertyFactory.circleRadius(radius),
-                PropertyFactory.circleStrokeColor(Color.WHITE),
-                PropertyFactory.circleStrokeWidth(1.5f),
+                PropertyFactory.circleStrokeColor(spec.strokeColor),
+                PropertyFactory.circleStrokeWidth(spec.strokeWidth),
             )
             val pointCount = Expression.toNumber(Expression.get("point_count"))
             val filter = if (index == 0) {
@@ -451,8 +522,9 @@ private fun ensureClusterLayers(style: Style) {
         }
     }
 
-    if (style.getLayer(LAYER_CLUSTER_COUNT) == null) {
-        val countLayer = SymbolLayer(LAYER_CLUSTER_COUNT, SOURCE_EARTHQUAKES)
+    val countId = clusterCountLayerId(mapLayer)
+    if (style.getLayer(countId) == null) {
+        val countLayer = SymbolLayer(countId, srcId)
         countLayer.setProperties(
             PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
             PropertyFactory.textSize(12f),
@@ -465,50 +537,41 @@ private fun ensureClusterLayers(style: Style) {
     }
 }
 
-private fun ensureUnclusteredAndPulseLayers(style: Style) {
-    if (style.getLayer(LAYER_UNCLUSTERED) == null) {
-        val unclustered = CircleLayer(LAYER_UNCLUSTERED, SOURCE_EARTHQUAKES)
-        unclustered.setFilter(Expression.not(Expression.has("point_count")))
-        unclustered.setProperties(
-            PropertyFactory.circleColor(
-                Expression.match(
-                    Expression.get("severity"),
-                    Expression.literal(0), Expression.color(AtlasColors.Severity0.toArgb()),
-                    Expression.literal(1), Expression.color(AtlasColors.Severity1.toArgb()),
-                    Expression.literal(2), Expression.color(AtlasColors.Severity2.toArgb()),
-                    Expression.literal(3), Expression.color(AtlasColors.Severity3.toArgb()),
-                    Expression.literal(4), Expression.color(AtlasColors.Severity4.toArgb()),
-                    Expression.color(AtlasColors.Severity0.toArgb()),
-                ),
-            ),
-            PropertyFactory.circleRadius(
-                Expression.match(
-                    Expression.get("severity"),
-                    Expression.literal(0), Expression.literal(5f),
-                    Expression.literal(1), Expression.literal(7f),
-                    Expression.literal(2), Expression.literal(9f),
-                    Expression.literal(3), Expression.literal(11f),
-                    Expression.literal(4), Expression.literal(14f),
-                    Expression.literal(6f),
-                ),
-            ),
-            PropertyFactory.circleStrokeColor(Color.WHITE),
-            PropertyFactory.circleStrokeWidth(1.25f),
-        )
-        style.addLayer(unclustered)
-    }
+private fun ensureUnclusteredLayerFor(style: Style, mapLayer: MapLayer, srcId: String) {
+    val layerId = unclusteredLayerId(mapLayer)
+    if (style.getLayer(layerId) != null) return
 
-    if (style.getLayer(LAYER_SELECTED_PULSE) == null) {
-        val pulse = CircleLayer(LAYER_SELECTED_PULSE, SOURCE_SELECTED)
-        pulse.setProperties(
-            PropertyFactory.circleColor(AtlasColors.DarkPrimary.toArgb()),
-            PropertyFactory.circleOpacity(0f),
-            PropertyFactory.circleStrokeColor(AtlasColors.DarkPrimary.toArgb()),
-            PropertyFactory.circleStrokeWidth(2f),
-            PropertyFactory.circleRadius(12f),
-        )
-        style.addLayer(pulse)
-    }
+    val spec = visualSpecFor(mapLayer)
+    val unclustered = CircleLayer(layerId, srcId)
+    unclustered.setFilter(Expression.not(Expression.has("point_count")))
+    unclustered.setProperties(
+        PropertyFactory.circleColor(
+            Expression.match(
+                Expression.get("severity"),
+                Expression.literal(0), Expression.color(AtlasColors.Severity0.toArgb()),
+                Expression.literal(1), Expression.color(AtlasColors.Severity1.toArgb()),
+                Expression.literal(2), Expression.color(AtlasColors.Severity2.toArgb()),
+                Expression.literal(3), Expression.color(AtlasColors.Severity3.toArgb()),
+                Expression.literal(4), Expression.color(AtlasColors.Severity4.toArgb()),
+                Expression.color(AtlasColors.Severity0.toArgb()),
+            ),
+        ),
+        PropertyFactory.circleRadius(
+            Expression.match(
+                Expression.get("severity"),
+                Expression.literal(0), Expression.literal((5f + spec.radiusOffset).coerceAtLeast(3f)),
+                Expression.literal(1), Expression.literal((7f + spec.radiusOffset).coerceAtLeast(4f)),
+                Expression.literal(2), Expression.literal((9f + spec.radiusOffset).coerceAtLeast(5f)),
+                Expression.literal(3), Expression.literal((11f + spec.radiusOffset).coerceAtLeast(6f)),
+                Expression.literal(4), Expression.literal((14f + spec.radiusOffset).coerceAtLeast(8f)),
+                Expression.literal(6f),
+            ),
+        ),
+        PropertyFactory.circleOpacity(spec.baseOpacity),
+        PropertyFactory.circleStrokeColor(spec.strokeColor),
+        PropertyFactory.circleStrokeWidth(spec.strokeWidth),
+    )
+    style.addLayer(unclustered)
 }
 
 private fun toFeatureCollection(features: List<MapFeature>): FeatureCollection =

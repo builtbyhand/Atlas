@@ -121,7 +121,7 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                 exitTransition = { fadeOut(Motion.fastSpec(reducedMotion)) },
             ) {
                 composable<MapRoute> {
-                    MapScreen()
+                    MapScreen(isTabletopPosture = foldPosture == "Tabletop")
                 }
                 composable<FeedRoute> {
                     DestinationShell(

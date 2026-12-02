@@ -76,7 +76,6 @@ export function normalizeNwsAlerts(raw: unknown): AtlasFeatureCollection {
 
   const features: AtlasFeature[] = [];
   for (const item of rawFeatures) {
-    if (features.length >= MAX_FEATURES_PER_RESPONSE) break;
     const centroid = computeCentroid(item?.geometry);
     if (!centroid) continue;
 
@@ -118,10 +117,14 @@ export function normalizeNwsAlerts(raw: unknown): AtlasFeatureCollection {
     });
   }
 
+  // Sort by severity descending before capping at 5,000.
+  features.sort((a, b) => b.properties.severity - a.properties.severity);
+  const truncated = features.length > MAX_FEATURES_PER_RESPONSE;
+
   return {
     type: "FeatureCollection",
     maxFeatures: MAX_FEATURES_PER_RESPONSE,
-    truncated: rawFeatures.length > MAX_FEATURES_PER_RESPONSE,
-    features,
+    truncated,
+    features: features.slice(0, MAX_FEATURES_PER_RESPONSE),
   };
 }

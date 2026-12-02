@@ -44,12 +44,13 @@ describe("M2 layers normalizers and endpoints", () => {
     expect(first.geometry.coordinates.length).toBe(2);
   });
 
-  it("normalizes NASA FIRMS CSV sample into wildfires", () => {
+  it("normalizes NASA FIRMS CSV sample into wildfires sorted by severity and FRP", () => {
     const result = normalizeFirmsCsv(firmsFixture);
     expect(result.features.length).toBe(3);
     expect(result.features[0].properties.layer).toBe("wildfires");
-    expect(result.features[0].properties.severity).toBe(3);
-    expect(result.features[2].properties.severity).toBe(4);
+    expect(result.features[0].properties.severity).toBe(4);
+    expect(result.features[1].properties.severity).toBe(3);
+    expect(result.features[2].properties.severity).toBe(2);
   });
 
   it("serves disasters, weather_alerts, and wildfires from KV", async () => {

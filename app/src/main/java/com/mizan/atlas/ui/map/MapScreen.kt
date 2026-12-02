@@ -52,6 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -72,12 +77,14 @@ import com.mizan.atlas.ui.theme.rememberReducedMotion
 
 @Composable
 fun MapScreen(
+    isTabletopPosture: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MapScreenContent(
         uiState = uiState,
+        isTabletopPosture = isTabletopPosture,
         onToggleLayer = viewModel::toggleLayer,
         onOpenLayerSheet = { viewModel.setLayerSheetOpen(true) },
         onCloseLayerSheet = { viewModel.setLayerSheetOpen(false) },
@@ -104,84 +111,200 @@ fun MapScreenContent(
     onClearSelection: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
+    isTabletopPosture: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
-    val useSidePane = adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(
+    val useSidePane = !isTabletopPosture && adaptiveInfo.windowSizeClass.isWidthAtLeastBreakpoint(
         WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
     )
     var resetNorthToken by remember { mutableIntStateOf(0) }
     val darkTheme = LocalIsDarkTheme.current
     val haptics = LocalHapticFeedback.current
+    val hasPanelOpen = uiState.isLayerSheetOpen || uiState.selectedFeature != null
+    val onToggleWithHaptics: (MapLayer) -> Unit = { layer ->
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onToggleLayer(layer)
+    }
 
-    Row(modifier = modifier.fillMaxSize()) {
-        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            MapLibreView(
-                features = uiState.features,
-                selectedFeature = uiState.selectedFeature,
-                initialCamera = uiState.cameraState,
-                flyToTarget = uiState.flyToTarget,
-                resetNorthToken = resetNorthToken,
-                darkTheme = darkTheme,
-                onFeatureClick = onSelectFeature,
-                onEmptyMapClick = onClearSelection,
-                onCameraIdle = onCameraIdle,
-                onFlyToConsumed = onFlyToConsumed,
-            )
+    val keyModifier = modifier.onPreviewKeyEvent { event ->
+        handleMapKeyEvent(
+            event = event,
+            isLayerSheetOpen = uiState.isLayerSheetOpen,
+            onToggleLayer = onToggleWithHaptics,
+            onOpenLayerSheet = onOpenLayerSheet,
+            onCloseLayerSheet = onCloseLayerSheet,
+            onToggleLegend = onToggleLegend,
+            onRefresh = onRefresh,
+        )
+    }
 
-            MapTopOverlay(
-                uiState = uiState,
-                onToggleLayer = { layer ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleLayer(layer)
-                },
-                onOpenLayerSheet = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onOpenLayerSheet()
-                },
-                onToggleLegend = onToggleLegend,
-                onRefresh = onRefresh,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
+    val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
+        MapCanvasBox(
+            uiState = uiState,
+            resetNorthToken = resetNorthToken,
+            darkTheme = darkTheme,
+            onToggleLayer = onToggleWithHaptics,
+            onOpenLayerSheet = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenLayerSheet()
+            },
+            onToggleLegend = onToggleLegend,
+            onRefresh = onRefresh,
+            onSelectFeature = onSelectFeature,
+            onClearSelection = onClearSelection,
+            onCameraIdle = onCameraIdle,
+            onFlyToConsumed = onFlyToConsumed,
+            onResetNorth = { resetNorthToken++ },
+            modifier = boxModifier,
+        )
+    }
 
-            SmallFloatingActionButton(
-                onClick = { resetNorthToken++ },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .safeDrawingPadding()
-                    .padding(AtlasSpacing.md)
-                    .size(AtlasSpacing.minTouchTarget),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Explore,
-                    contentDescription = stringResource(R.string.map_reset_north),
+    if (isTabletopPosture) {
+        Column(modifier = keyModifier.fillMaxSize()) {
+            mapBox(Modifier.weight(1f).fillMaxWidth())
+            if (hasPanelOpen) {
+                MapBottomTabletopPane(
+                    uiState = uiState,
+                    onToggleLayer = onToggleWithHaptics,
+                    onCloseLayerSheet = onCloseLayerSheet,
+                    onClearSelection = onClearSelection,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
         }
-
-        if (useSidePane && (uiState.isLayerSheetOpen || uiState.selectedFeature != null)) {
-            MapSidePane(
-                uiState = uiState,
-                onToggleLayer = { layer ->
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleLayer(layer)
-                },
-                onCloseLayerSheet = onCloseLayerSheet,
-                onClearSelection = onClearSelection,
-            )
+    } else {
+        Row(modifier = keyModifier.fillMaxSize()) {
+            mapBox(Modifier.weight(1f).fillMaxHeight())
+            if (useSidePane && hasPanelOpen) {
+                MapSidePane(
+                    uiState = uiState,
+                    onToggleLayer = onToggleWithHaptics,
+                    onCloseLayerSheet = onCloseLayerSheet,
+                    onClearSelection = onClearSelection,
+                )
+            }
         }
     }
 
-    if (!useSidePane) {
+    if (!isTabletopPosture && !useSidePane) {
         MapCompactSheets(
             uiState = uiState,
-            onToggleLayer = { layer ->
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onToggleLayer(layer)
-            },
+            onToggleLayer = onToggleWithHaptics,
             onCloseLayerSheet = onCloseLayerSheet,
             onClearSelection = onClearSelection,
         )
+    }
+}
+
+@Composable
+private fun MapCanvasBox(
+    uiState: MapUiState,
+    resetNorthToken: Int,
+    darkTheme: Boolean,
+    onToggleLayer: (MapLayer) -> Unit,
+    onOpenLayerSheet: () -> Unit,
+    onToggleLegend: () -> Unit,
+    onRefresh: () -> Unit,
+    onSelectFeature: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
+    onFlyToConsumed: () -> Unit,
+    onResetNorth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        MapLibreView(
+            enabledLayers = uiState.enabledLayers,
+            features = uiState.features,
+            selectedFeature = uiState.selectedFeature,
+            initialCamera = uiState.cameraState,
+            flyToTarget = uiState.flyToTarget,
+            resetNorthToken = resetNorthToken,
+            darkTheme = darkTheme,
+            onFeatureClick = onSelectFeature,
+            onEmptyMapClick = onClearSelection,
+            onCameraIdle = onCameraIdle,
+            onFlyToConsumed = onFlyToConsumed,
+        )
+
+        MapTopOverlay(
+            uiState = uiState,
+            onToggleLayer = onToggleLayer,
+            onOpenLayerSheet = onOpenLayerSheet,
+            onToggleLegend = onToggleLegend,
+            onRefresh = onRefresh,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+
+        SmallFloatingActionButton(
+            onClick = onResetNorth,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .safeDrawingPadding()
+                .padding(AtlasSpacing.md)
+                .size(AtlasSpacing.minTouchTarget),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Explore,
+                contentDescription = stringResource(R.string.map_reset_north),
+            )
+        }
+    }
+}
+
+private fun handleMapKeyEvent(
+    event: androidx.compose.ui.input.key.KeyEvent,
+    isLayerSheetOpen: Boolean,
+    onToggleLayer: (MapLayer) -> Unit,
+    onOpenLayerSheet: () -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onToggleLegend: () -> Unit,
+    onRefresh: () -> Unit,
+): Boolean {
+    if (event.type != KeyEventType.KeyUp) return false
+    return when (event.key) {
+        Key.One -> { onToggleLayer(MapLayer.EARTHQUAKES); true }
+        Key.Two -> { onToggleLayer(MapLayer.WILDFIRES); true }
+        Key.Three -> { onToggleLayer(MapLayer.DISASTERS); true }
+        Key.Four -> { onToggleLayer(MapLayer.WEATHER_ALERTS); true }
+        Key.L -> {
+            if (isLayerSheetOpen) onCloseLayerSheet() else onOpenLayerSheet()
+            true
+        }
+        Key.G -> { onToggleLegend(); true }
+        Key.R -> { onRefresh(); true }
+        else -> false
+    }
+}
+
+@Composable
+private fun MapBottomTabletopPane(
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onClearSelection: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = AtlasSpacing.paneTonalElevation,
+        modifier = modifier,
+    ) {
+        if (uiState.isLayerSheetOpen) {
+            LayerSheetContent(
+                uiState = uiState,
+                onToggleLayer = onToggleLayer,
+                onClose = onCloseLayerSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.selectedFeature != null) {
+            FeatureDetailContent(
+                feature = uiState.selectedFeature,
+                onClose = onClearSelection,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        }
     }
 }
 

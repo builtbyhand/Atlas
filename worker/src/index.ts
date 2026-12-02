@@ -250,7 +250,8 @@ export async function pollWildfiresToKv(env: Env, fetcher: typeof fetch = fetch)
     console.warn("[cron:wildfires] NASA_FIRMS_MAP_KEY not configured; skipping poll");
     return;
   }
-  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/world/1`;
+  // MODIS_NRT/world/1 produces fewer rows than VIIRS_SNPP_NRT/world/1 to stay within the 10 ms Free-plan CPU limit.
+  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/world/1`;
   await pollLayerToKv(
     "wildfires",
     firmsUrl,
