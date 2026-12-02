@@ -1,5 +1,32 @@
 # Milestone Report
 
+## Pre-M2 Cleanup and Governance Alignment
+
+### What Was Changed
+- **`DESIGN_SPEC.md`:** Updated title to `Approved 2026-12-02` after explicit user approval.
+- **`DECISIONS.md`:** Removed earlier premature approval entry; added `DESIGN_SPEC.md` approval (`2026-12-02`) and Cloudflare Workers KV free-plan limits (`https://developers.cloudflare.com/kv/platform/limits/`) with a 6-layer write budget (`340` max writes/day).
+- **`MapScreen.kt` & `EarthquakeParserTest.kt`:** Removed leftover hardcoded `formatFreshnessLabel` helper and its test.
+
+### Build, Test, and Lint Output (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 1m 48s
+111 actionable tasks: 111 executed
+```
+- **Unit test counts:**
+  - `EarthquakeParserTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - `MapViewModelTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - `MotionAndTokensTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - Total: **6 passed, 0 skipped, 0 failures, 0 errors**.
+
+---
+
 ## M1 Review Fixes (Commit `9cb2885`)
 
 ### What Was Fixed

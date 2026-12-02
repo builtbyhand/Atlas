@@ -388,15 +388,6 @@ private fun localizedFreshnessLabel(updatedAtEpochMs: Long): String {
     }
 }
 
-internal fun formatFreshnessLabel(updatedAtEpochMs: Long, nowEpochMs: Long = System.currentTimeMillis()): String {
-    val diffMinutes = ((nowEpochMs - updatedAtEpochMs) / 60_000L).coerceAtLeast(0L)
-    return when {
-        diffMinutes < 1L -> "Updated just now"
-        diffMinutes < 60L -> "Updated $diffMinutes min ago"
-        else -> "Updated ${diffMinutes / 60L}h ago"
-    }
-}
-
 private val previewFeature = MapFeature(
     id = "usgs:us6000uetj",
     layer = "earthquakes",

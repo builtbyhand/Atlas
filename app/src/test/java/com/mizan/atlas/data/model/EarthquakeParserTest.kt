@@ -1,6 +1,5 @@
 package com.mizan.atlas.data.model
 
-import com.mizan.atlas.ui.map.formatFreshnessLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -73,13 +72,5 @@ class EarthquakeParserTest {
     @Test
     fun malformedJsonReturnsEmptyList() {
         assertTrue(AtlasGeoJsonParser.parseAtlasFeatureCollection("{not-json").isEmpty())
-    }
-
-    @Test
-    fun formatsFreshnessLabelsCorrectly() {
-        val now = 1_700_000_000_000L
-        assertEquals("Updated just now", formatFreshnessLabel(now - 10_000L, now))
-        assertEquals("Updated 5 min ago", formatFreshnessLabel(now - 5 * 60_000L, now))
-        assertEquals("Updated 2h ago", formatFreshnessLabel(now - 2 * 3_600_000L, now))
     }
 }

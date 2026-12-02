@@ -1,4 +1,4 @@
-# Atlas Design Spec (Draft pending user approval)
+# Atlas Design Spec (Approved 2026-12-02)
 
 **Design Read:** Native situational-awareness instrument for operators and analysts, in a quiet technical dark-first style, dial `ENERGY 1 / RHYTHM 2 / MOTION 2`.
 
