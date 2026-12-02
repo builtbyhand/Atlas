@@ -1,5 +1,63 @@
 # Milestone Report
 
+## M2: More Layers, Layer Sheet, Legend, Font, and Benchmarks (Commit `aa11cfa`)
+
+### What Was Built
+- **Cloudflare Worker (`worker/`):**
+  - `worker/src/wildfires.ts`: NASA FIRMS VIIRS CSV normalizer (`normalizeFirmsCsv`) using `NASA_FIRMS_MAP_KEY` secret (skips gracefully with warning if unset).
+  - `worker/src/disasters.ts`: GDACS RSS normalizer (`normalizeGdacsRss`) tested against `fixtures/gdacs_rss.xml`.
+  - `worker/src/weatherAlerts.ts`: US NWS `/alerts/active` normalizer (`normalizeNwsAlerts`) with Polygon/MultiPolygon centroid computation, tested against `fixtures/nws_alerts.json`.
+  - `worker/src/index.ts`: Staggered cron polling (`earthquakes` and `weather_alerts` every 15 min; `disasters` and `wildfires` every 30 min) using one KV key per layer (`layer:<id>`), within the 340 max writes/day budget.
+  - `worker/test/m2Layers.test.ts` + `fixtures/nasa_firms_sample.csv`.
+- **Android App (`app/`, `benchmark/`):**
+  - Subsetted **IBM Plex Sans** variable font (`app/src/main/res/font/ibm_plex_sans.ttf`, 126 KB) wired into `AtlasTypography` in `Tokens.kt`.
+  - Generalized `AtlasDao.kt` & `LayerRepository` (`EarthquakeRepository.kt`) to observe only enabled layers from Room and refresh on demand.
+  - `MapViewModel.kt`, `MapLibreView.kt`, `MapScreen.kt`: Multi-layer `FilterChip` bar, Layer Sheet (`ModalBottomSheet` on Compact, side pane on Medium/Expanded) with `Switch` toggles and haptic feedback, collapsible `AnimatedVisibility` severity Legend, layer fade-in animation via `snapshotFlow`, and generic `FeatureDetailContent`.
+  - Instrumented UI test (`app/src/androidTest/java/com/mizan/atlas/ui/map/MapScreenResponsiveTest.kt`) and Macrobenchmark module (`benchmark/src/main/java/com/mizan/atlas/benchmark/AtlasBenchmarks.kt`) **written, not run** (per Section 20).
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 50ms
+ ✓ test/m2Layers.test.ts (4 tests) 48ms
+ ✓ test/manifest.contract.test.ts (2 tests) 66ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Duration  297ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 4m 55s
+127 actionable tasks: 127 executed
+```
+- **Unit test counts:** `EarthquakeParserTest`: 2 passed, `MapViewModelTest`: 2 passed, `MotionAndTokensTest`: 2 passed (**6 passed, 0 skipped, 0 failures, 0 errors**).
+- **APK sizes (informational):** `app-debug.apk` = 74M, `app-release.apk` = 50M.
+
+### Large Screen App Quality Checklist (Section 8)
+- **Window size class & adaptive navigation:** Implemented via `NavigationSuiteScaffold` and `WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND` (side pane on Medium/Expanded, `ModalBottomSheet` on Compact).
+- **No orientation lock / resizable:** `AndroidManifest.xml` has no `screenOrientation` lock; `adjustResize` enabled.
+- **State preservation across rotation/resize/fold:** `MapViewModel` (`SavedStateHandle`) preserves `CameraState`, `enabledLayers`, and `selectedFeature`; one `MapView` instance is retained across layout switches.
+- **Foldable awareness:** `WindowInfoTracker` posture tracking in `AtlasApp.kt`.
+- **Keyboard/mouse/touch targets:** `48dp` minimum touch targets (`AtlasSpacing.minTouchTarget`), non-color-only severity badges.
+- **Runtime verification of large-screen behaviors:** **Unverified at runtime** (no emulator/device run per Section 20).
+
+### Unverified at Runtime
+- Live NASA FIRMS, GDACS, and NWS polling on Cloudflare Workers, multi-layer MapLibre rendering/fade-in, Layer Sheet/Legend interactions, `MapScreenResponsiveTest`, and `AtlasBenchmarks` are **unverified at runtime**.
+
+---
+
 ## Pre-M2 Cleanup and Governance Alignment
 
 ### What Was Changed
