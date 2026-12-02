@@ -8,8 +8,10 @@ import com.mizan.atlas.data.local.AlertHistoryDao
 import com.mizan.atlas.data.local.AtlasDao
 import com.mizan.atlas.data.local.AtlasDatabase
 import com.mizan.atlas.data.repository.DefaultLayerRepository
+import com.mizan.atlas.data.repository.DefaultMarketsRepository
 import com.mizan.atlas.data.repository.DefaultNewsRepository
 import com.mizan.atlas.data.repository.LayerRepository
+import com.mizan.atlas.data.repository.MarketsRepository
 import com.mizan.atlas.data.repository.NewsRepository
 import dagger.Binds
 import dagger.Module
@@ -88,4 +90,10 @@ abstract class RepositoryModule {
     abstract fun bindAlertPreferencesRepository(
         impl: DataStoreAlertPreferencesRepository,
     ): AlertPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMarketsRepository(
+        impl: DefaultMarketsRepository,
+    ): MarketsRepository
 }

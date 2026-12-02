@@ -11,6 +11,8 @@
     <string name="layer_wildfires">Wildfires</string>
     <string name="layer_disasters">Disasters</string>
     <string name="layer_weather_alerts">Weather alerts</string>
+    <string name="layer_conflict">Conflict</string>
+    <string name="layer_outages">Internet outages</string>
     <string name="map_layers_button">Layers</string>
     <string name="map_legend_title">Legend</string>
     <string name="map_refreshing">Refreshing…</string>
@@ -60,6 +62,14 @@
     <string name="feed_region_latam">Latin America</string>
     <string name="feed_region_north_america">North America</string>
     <string name="shell_markets_placeholder">Indices, FX, commodities, and macro series arrive in M5.</string>
+    <string name="markets_delayed_badge">Delayed data (daily / EOD reference)</string>
+    <string name="markets_category_all">All</string>
+    <string name="markets_category_fx">FX</string>
+    <string name="markets_category_index">Indices</string>
+    <string name="markets_category_commodity">Commodities</string>
+    <string name="markets_category_macro">Macro</string>
+    <string name="markets_empty">No market series available.</string>
+    <string name="markets_updated_at">Updated %1$s</string>
     <string name="shell_alerts_placeholder">Severity alerts and quiet hours arrive in M4.</string>
     <string name="alerts_permission_title">Notifications disabled</string>
     <string name="alerts_permission_body">Allow notifications to receive background hazard alerts.</string>

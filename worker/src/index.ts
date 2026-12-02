@@ -1,3 +1,4 @@
+import { normalizeUcdpEvents, UCDP_GED_URL, UCDP_SAMPLE_FALLBACK } from "./conflict";
 import { normalizeGdacsRss } from "./disasters";
 import {
   type AtlasFeatureCollection,
@@ -5,6 +6,14 @@ import {
   MAX_FEATURES_PER_RESPONSE,
   normalizeUsgsEarthquakes,
 } from "./earthquakes";
+import {
+  DEFAULT_FRED_SERIES,
+  type MarketSeries,
+  type MarketsResponse,
+  parseFrankfurterRange,
+  parseFredCsv,
+  type StoredMarketsRecord,
+} from "./markets";
 import {
   DEFAULT_NEWS_FEEDS,
   GDELT_DOC_URL,
@@ -15,6 +24,7 @@ import {
   queryNewsItems,
   type StoredNewsRecord,
 } from "./news";
+import { IODA_ALERTS_URL, normalizeIodaAlerts } from "./outages";
 import { normalizeNwsAlerts } from "./weatherAlerts";
 import {
   FREE_PLAN_FIRMS_ROW_CAP,
@@ -25,6 +35,7 @@ import {
 
 export type { LayerId, AtlasFeature, AtlasFeatureCollection } from "./earthquakes";
 export type { NewsItem, NewsResponse } from "./news";
+export type { MarketSeries, MarketsResponse } from "./markets";
 
 export interface LayerStatus {
   id: LayerId;
@@ -49,6 +60,7 @@ export interface StoredLayerRecord {
 export interface Env {
   ATLAS_KV?: KVNamespace;
   NASA_FIRMS_MAP_KEY?: string;
+  UCDP_ACCESS_TOKEN?: string;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
@@ -261,6 +273,136 @@ export async function pollWeatherAlertsToKv(env: Env, fetcher: typeof fetch = fe
   );
 }
 
+export async function pollOutagesToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  await pollLayerToKv(
+    "outages",
+    IODA_ALERTS_URL,
+    1800,
+    "application/json",
+    (text) => normalizeIodaAlerts(JSON.parse(text)),
+    env,
+    fetcher
+  );
+}
+
+export async function pollConflictToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  if (!env.ATLAS_KV) {
+    console.warn("[cron:conflict] ATLAS_KV binding missing; skipping KV write");
+    return;
+  }
+  const token = env.UCDP_ACCESS_TOKEN?.trim();
+  let collection: AtlasFeatureCollection;
+  if (!token) {
+    console.warn("[cron:conflict] UCDP_ACCESS_TOKEN not configured; storing sample fallback");
+    collection = normalizeUcdpEvents(UCDP_SAMPLE_FALLBACK, true);
+  } else {
+    try {
+      const response = await fetcher(UCDP_GED_URL, {
+        headers: {
+          "user-agent": USER_AGENT,
+          accept: "application/json",
+          "x-ucdp-access-token": token,
+        },
+      });
+      if (!response.ok) {
+        console.error(`[cron:conflict] upstream HTTP ${response.status} ${response.statusText}`);
+        return;
+      }
+      collection = normalizeUcdpEvents(await response.json(), false);
+    } catch (error) {
+      console.error("[cron:conflict] poll failed", error);
+      return;
+    }
+  }
+
+  const collectionJson = JSON.stringify(collection);
+  const etag = computeWeakEtag(collectionJson);
+  const existing = await readStoredLayer("conflict", env);
+  if (existing?.etag === etag) return;
+
+  const updatedAt = new Date().toISOString();
+  const kvPayload =
+    `{"etag":${JSON.stringify(etag)},"updatedAt":${JSON.stringify(updatedAt)},` +
+    `"count":${collection.features.length},"ttlSeconds":21600,"collection":${collectionJson}}`;
+  await env.ATLAS_KV.put("layer:conflict", kvPayload);
+}
+
+export async function pollMarketsToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!env.ATLAS_KV) {
+    console.warn("[cron:markets] ATLAS_KV binding missing; skipping KV write");
+    return;
+  }
+  const nowIso = now.toISOString();
+  const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const end = nowIso.slice(0, 10);
+  const series: MarketSeries[] = [];
+
+  try {
+    const fxUrl =
+      `https://api.frankfurter.app/${start}..${end}?from=USD&to=EUR,GBP,JPY,CHF,CNY,INR`;
+    const fxRes = await fetcher(fxUrl, {
+      headers: { "user-agent": USER_AGENT, accept: "application/json" },
+    });
+    if (fxRes.ok) {
+      series.push(...parseFrankfurterRange(await fxRes.json(), nowIso));
+    } else {
+      console.error(`[cron:markets] Frankfurter HTTP ${fxRes.status}`);
+    }
+  } catch (err) {
+    console.error("[cron:markets] Frankfurter fetch failed", err);
+  }
+
+  const fredResults = await Promise.allSettled(
+    DEFAULT_FRED_SERIES.map(async (cfg) => {
+      const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${cfg.id}&cosd=${start}`;
+      const res = await fetcher(url, {
+        headers: { "user-agent": USER_AGENT, accept: "text/csv" },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${cfg.id}`);
+      return parseFredCsv(await res.text(), cfg, nowIso);
+    }),
+  );
+  for (const r of fredResults) {
+    if (r.status === "fulfilled" && r.value) {
+      series.push(r.value);
+    } else if (r.status === "rejected") {
+      console.error("[cron:markets] FRED fetch failed:", r.reason);
+    }
+  }
+
+  if (series.length === 0) {
+    console.warn("[cron:markets] No market series collected; skipping KV write");
+    return;
+  }
+
+  const payload: MarketsResponse = { updatedAt: nowIso, series };
+  const dataJson = JSON.stringify(payload);
+  const etag = computeWeakEtag(dataJson);
+  const kvPayload =
+    `{"etag":${JSON.stringify(etag)},"updatedAt":${JSON.stringify(nowIso)},` +
+    `"count":${series.length},"ttlSeconds":1800,"data":${dataJson}}`;
+  await env.ATLAS_KV.put("markets", kvPayload);
+}
+
+async function getStoredMarkets(env: Env): Promise<MarketsResponse> {
+  if (!env.ATLAS_KV) return { updatedAt: new Date().toISOString(), series: [] };
+  const raw = await env.ATLAS_KV.get("markets");
+  if (!raw) return { updatedAt: new Date().toISOString(), series: [] };
+  try {
+    const parsed = JSON.parse(raw) as StoredMarketsRecord;
+    if (parsed.data && Array.isArray(parsed.data.series)) {
+      return parsed.data;
+    }
+  } catch {
+    // ignore corrupt cache
+  }
+  return { updatedAt: new Date().toISOString(), series: [] };
+}
+
 const FIRMS_REGIONAL_SLOTS = [
   { id: "americas", bbox: "-170,-60,-30,75" },
   { id: "europe_africa", bbox: "-25,-40,65,72" },
@@ -411,6 +553,23 @@ export default {
       return jsonResponse(manifest, 200, { "cache-control": "public, max-age=60" });
     }
 
+    if (request.method === "GET" && url.pathname === "/v1/markets") {
+      const markets = await getStoredMarkets(env);
+      const body = JSON.stringify(markets);
+      const etag = computeWeakEtag(body);
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, { status: 304, headers: { etag } });
+      }
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=60",
+          etag,
+        },
+      });
+    }
+
     if (request.method === "GET" && url.pathname === "/v1/news") {
       const region = url.searchParams.get("region");
       const rawLimit = url.searchParams.get("limit");
@@ -481,16 +640,26 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const scheduledDate = new Date(controller.scheduledTime);
     const minute = scheduledDate.getUTCMinutes();
+    const hour = scheduledDate.getUTCHours();
     const tasks: Array<Promise<void>> = [];
 
     if (minute % 15 === 0) {
       tasks.push(pollEarthquakesToKv(env));
+      if (minute === 0 || minute === 30) {
+        tasks.push(pollOutagesToKv(env));
+      }
     }
     if (minute % 15 === 5) {
       tasks.push(pollWeatherAlertsToKv(env));
+      if (minute === 5 || minute === 35) {
+        tasks.push(pollMarketsToKv(env, fetch, scheduledDate));
+      }
     }
     if (minute === 10 || minute === 40) {
       tasks.push(pollDisastersToKv(env));
+      if (minute === 10 && hour % 6 === 0) {
+        tasks.push(pollConflictToKv(env));
+      }
     }
     if (minute === 25 || minute === 55) {
       tasks.push(pollNewsToKv(env, fetch, scheduledDate));

@@ -75,6 +75,8 @@ private fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
     MapLayer.WILDFIRES -> LayerVisualSpec(AtlasColors.LayerWildfireStroke.toArgb(), 1.75f, -1f, 0.95f)
     MapLayer.DISASTERS -> LayerVisualSpec(AtlasColors.LayerDisasterStroke.toArgb(), 2.25f, 2f, 1.0f)
     MapLayer.WEATHER_ALERTS -> LayerVisualSpec(AtlasColors.LayerWeatherAlertStroke.toArgb(), 1.75f, 1f, 0.8f)
+    MapLayer.CONFLICT -> LayerVisualSpec(AtlasColors.LayerConflictStroke.toArgb(), 1.75f, 0.5f, 0.9f)
+    MapLayer.OUTAGES -> LayerVisualSpec(AtlasColors.LayerOutageStroke.toArgb(), 1.75f, -0.5f, 0.9f)
 }
 
 @Composable

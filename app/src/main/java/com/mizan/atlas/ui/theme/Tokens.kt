@@ -45,6 +45,8 @@ object AtlasColors {
     val LayerWildfireStroke = Color(0xFFFFD54F)
     val LayerDisasterStroke = Color(0xFF0B0E11)
     val LayerWeatherAlertStroke = Color(0xFF90CAF9)
+    val LayerConflictStroke = Color(0xFFCE93D8)
+    val LayerOutageStroke = Color(0xFF80CBC4)
 
     fun severityColor(level: Int): Color = when (level.coerceIn(0, 4)) {
         0 -> Severity0
@@ -72,6 +74,7 @@ object AtlasSpacing {
     val paneTonalElevation = 1.dp
     val newsThumbnail = 76.dp
     val newsHeroImageHeight = 200.dp
+    val marketChartHeight = 88.dp
 }
 
 object AtlasRadius {

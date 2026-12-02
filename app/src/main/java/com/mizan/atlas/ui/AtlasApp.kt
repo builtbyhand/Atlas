@@ -45,6 +45,7 @@ import com.mizan.atlas.R
 import com.mizan.atlas.ui.alerts.AlertsScreen
 import com.mizan.atlas.ui.feed.FeedScreen
 import com.mizan.atlas.ui.map.MapScreen
+import com.mizan.atlas.ui.markets.MarketsScreen
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.Motion
@@ -129,11 +130,7 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                     FeedScreen()
                 }
                 composable<MarketsRoute> {
-                    DestinationShell(
-                        title = stringResource(R.string.nav_markets),
-                        detail = stringResource(R.string.shell_markets_placeholder),
-                        constrainWidth = false,
-                    )
+                    MarketsScreen()
                 }
                 composable<AlertsRoute> {
                     AlertsScreen()

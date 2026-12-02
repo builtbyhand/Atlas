@@ -3,6 +3,8 @@ package com.mizan.atlas.data.remote
 import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.data.model.AtlasGeoJsonParser
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.data.model.MarketsParser
+import com.mizan.atlas.data.model.MarketsSnapshot
 import com.mizan.atlas.data.model.NewsPage
 import com.mizan.atlas.data.model.NewsParser
 import io.ktor.client.HttpClient
@@ -25,6 +27,12 @@ sealed interface FetchNewsResult {
     data class Updated(val page: NewsPage, val etag: String?) : FetchNewsResult
     data object NotModified : FetchNewsResult
     data class Error(val message: String) : FetchNewsResult
+}
+
+sealed interface FetchMarketsResult {
+    data class Updated(val snapshot: MarketsSnapshot, val etag: String?) : FetchMarketsResult
+    data object NotModified : FetchMarketsResult
+    data class Error(val message: String) : FetchMarketsResult
 }
 
 @Singleton
@@ -95,6 +103,28 @@ class AtlasApiClient @Inject constructor(
             }
         }.getOrElse { throwable ->
             FetchNewsResult.Error(throwable.message ?: "Network request failed")
+        }
+    }
+
+    suspend fun fetchMarkets(etag: String? = null): FetchMarketsResult {
+        return runCatching {
+            val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/markets") {
+                if (!etag.isNullOrBlank()) {
+                    header(HttpHeaders.IfNoneMatch, etag)
+                }
+            }
+            when (response.status) {
+                HttpStatusCode.NotModified -> FetchMarketsResult.NotModified
+                HttpStatusCode.OK -> {
+                    val body = response.bodyAsText()
+                    val snapshot = MarketsParser.parseMarketsResponse(body)
+                    val nextEtag = response.headers[HttpHeaders.ETag]
+                    FetchMarketsResult.Updated(snapshot = snapshot, etag = nextEtag)
+                }
+                else -> FetchMarketsResult.Error("Atlas API returned ${response.status.value}")
+            }
+        }.getOrElse { throwable ->
+            FetchMarketsResult.Error(throwable.message ?: "Network request failed")
         }
     }
 }

@@ -30,6 +30,8 @@ enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
     WILDFIRES("wildfires", R.string.layer_wildfires),
     DISASTERS("disasters", R.string.layer_disasters),
     WEATHER_ALERTS("weather_alerts", R.string.layer_weather_alerts),
+    CONFLICT("conflict", R.string.layer_conflict),
+    OUTAGES("outages", R.string.layer_outages),
 }
 
 data class CameraState(
