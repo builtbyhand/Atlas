@@ -1,5 +1,17 @@
 # Milestone Report
 
+## Pre-M5 Live Cron Audit & Data Source Options
+
+### Live Worker Log Audit (`atlas-api.mizanmuhammad20.workers.dev`)
+- **Observability query (last 60 min):** **0 `exceededCpu` errors**, **0 runtime errors** across all observed invocations:
+  - `*/15 * * * *` (`earthquakes`): `outcome: "ok"`, `cpuTimeMs: 6`, `wallTimeMs: 400` (`count: 237` in `/v1/manifest`)
+  - `5,20,35,50 * * * *` (`weather_alerts`): `outcome: "ok"`, `cpuTimeMs: 7`, `wallTimeMs: 392` (`count: 15` in `/v1/manifest`)
+  - `25,55 * * * *` (`news`): `outcome: "ok"`, `cpuTimeMs: 18`, `wallTimeMs: 16957` (`/v1/news` populated with live articles)
+  - `10,40 * * * *` (`disasters`) & `12,42 * * * *` (`wildfires`): had not yet hit `:40/:42` since `[observability]` was enabled at `09:18Z` (`wildfires` also awaits `NASA_FIRMS_MAP_KEY`).
+- **M5 Readiness Note:** Free plan is capped at **5 Cron Triggers** and **10 ms CPU/run** (`https://developers.cloudflare.com/workers/platform/limits/`). Adding 3 more M5 jobs (`markets`, `conflict`, `outages`) either requires piggybacking small payloads onto existing triggers with near-zero CPU headroom (while `news` already logs `18 ms`) or upgrading to **Workers Paid (`$5/mo`)** (1,000 Cron Triggers, 30s default CPU).
+
+---
+
 ## M4 Review Fixes (Commit `23f44d8`)
 
 ### What Was Fixed
