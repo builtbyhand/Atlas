@@ -1,5 +1,59 @@
 # Milestone Report
 
+## M2 Review Round 2 (Commit `bc1d064`)
+
+### What Was Fixed
+- **Wildfire Severity & Fixture Provenance (`worker/src/wildfires.ts`, `worker/test/m2Layers.test.ts`):**
+  - Updated `mapFireSeverity` to handle both numeric MODIS confidence (`0..100`: `>=80` -> 3, `>=30` -> 2, `<30` -> 1) and string VIIRS confidence (`high`/`nominal`/`low`), plus `frp >= 100` -> 4, and `brightness`/`bright_ti4` column fallback.
+  - **Fixture provenance:** `fixtures/nasa_firms_sample.csv` is **hand-made** from the documented NASA FIRMS VIIRS schema because `NASA_FIRMS_MAP_KEY` is not yet configured (see `OPEN_QUESTIONS.md`).
+- **Measured Worker CPU vs Free-Plan Limit (`10 ms` CPU cap, `https://developers.cloudflare.com/workers/platform/limits/`):**
+  - **NWS (`fixtures/nws_alerts.json`, 1.99 MB, 462 raw alerts):** `wall = 3.31 ms`, `cpu = 3.81 ms` (fits Free plan).
+  - **FIRMS (5,000 synthetic MODIS rows):** `wall = 18.39 ms`, `cpu = 22.17 ms` (exceeds `10 ms` Free-plan CPU cap).
+  - **FIRMS (20,000 synthetic MODIS rows):** `wall = 55.58 ms`, `cpu = 76.39 ms` (exceeds `10 ms` Free-plan CPU cap).
+  - *Awaiting user decision on Workers Paid plan (`$5/mo`) vs smaller regional/capped FIRMS fetch before M3.*
+- **Layer Fade Cancellation Fix & Memory Threshold (`MapLibreView.kt`, `Tokens.kt`):**
+  - Moved per-layer stroke colours into `AtlasColors` (`LayerEarthquakeStroke`, `LayerWildfireStroke`, `LayerDisasterStroke`, `LayerWeatherAlertStroke`).
+  - Fixed partial-opacity bug on cancelled fades: already-enabled layers snap to full opacity on restart, and each fade coroutine resets `circleOpacity` / `circleStrokeOpacity` in a `finally` block.
+  - Reverted `onTrimMemory` threshold back to `ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW`.
+- **Multi-Layer ViewModel Tests (`MapViewModelTest.kt`):**
+  - Added `disablingLayerDoesNotRefreshAndUpdatesLatestTimestamp` verifying disabled layers do not trigger network refresh and `latestUpdatedAtEpochMs` tracks only enabled layers.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 76ms
+ ✓ test/m2Layers.test.ts (5 tests) 60ms
+ ✓ test/manifest.contract.test.ts (2 tests) 103ms
+
+ Test Files  3 passed (3)
+      Tests  12 passed (12)
+   Duration  363ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 2m 41s
+127 actionable tasks: 127 executed
+```
+- **Unit test counts (exact):**
+  - `EarthquakeParserTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - `DefaultLayerRepositoryTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - `MapViewModelTest`: `tests="3" skipped="0" failures="0" errors="0"`
+  - `MotionAndTokensTest`: `tests="2" skipped="0" failures="0" errors="0"`
+  - Total: **9 passed, 0 skipped, 0 failures, 0 errors**.
+
+---
+
 ## M2 Review Fixes (Commit `f530aa8`)
 
 ### What Was Fixed
