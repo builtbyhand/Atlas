@@ -126,28 +126,28 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                 composable<FeedRoute> {
                     DestinationShell(
                         title = stringResource(R.string.nav_feed),
-                        detail = "Region-filtered news feed arrives in M3.",
+                        detail = stringResource(R.string.shell_feed_placeholder),
                         constrainWidth = true,
                     )
                 }
                 composable<MarketsRoute> {
                     DestinationShell(
                         title = stringResource(R.string.nav_markets),
-                        detail = "Indices, FX, commodities, and macro series arrive in M5.",
+                        detail = stringResource(R.string.shell_markets_placeholder),
                         constrainWidth = false,
                     )
                 }
                 composable<AlertsRoute> {
                     DestinationShell(
                         title = stringResource(R.string.nav_alerts),
-                        detail = "Severity alerts and quiet hours arrive in M4.",
+                        detail = stringResource(R.string.shell_alerts_placeholder),
                         constrainWidth = true,
                     )
                 }
                 composable<SettingsRoute> {
                     DestinationShell(
                         title = stringResource(R.string.nav_settings),
-                        detail = "Layer defaults, units, theme, and attributions.",
+                        detail = stringResource(R.string.shell_settings_placeholder),
                         constrainWidth = true,
                     )
                 }

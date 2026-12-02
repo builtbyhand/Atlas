@@ -55,6 +55,12 @@ object AtlasSpacing {
     val xl = 32.dp
     val minTouchTarget = 48.dp
     val maxReadableWidth = 720.dp
+    val compactMessageMaxWidth = 420.dp
+    val sidePaneWidth = 360.dp
+    val shimmerLineHeight = 20.dp
+    val iconSmall = 16.dp
+    val statusDot = 8.dp
+    val paneTonalElevation = 1.dp
 }
 
 object AtlasRadius {

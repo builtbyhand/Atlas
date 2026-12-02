@@ -1,4 +1,4 @@
-# Atlas Design Spec (Approved M0)
+# Atlas Design Spec (Draft pending user approval)
 
 **Design Read:** Native situational-awareness instrument for operators and analysts, in a quiet technical dark-first style, dial `ENERGY 1 / RHYTHM 2 / MOTION 2`.
 
@@ -13,7 +13,7 @@
 - **Dark Theme (primary):** Background `#0B0E11`, Surface `#12161B`, Surface Variant `#1A2028`, Hairline Outline `#2A333E`, On-Surface `#E8EDF2`, On-Surface Variant `#9AA6B2`, Accent `#4DA3FF` (`onPrimary`: `#061322`).
 - **Light Theme:** Background `#F4F6F8`, Surface `#FFFFFF`, Surface Variant `#EAEFF4`, Hairline Outline `#CFD7E0`, On-Surface `#11161C`, On-Surface Variant `#4E5A66`, Accent `#0F62FE` (`onPrimary`: `#FFFFFF`).
 - **Severity Scale (0 to 4):** `0: #6E7B88`, `1: #2E9E6B`, `2: #D99B26`, `3: #E06324`, `4: #D93636` (always paired with text/icon, never color alone).
-- **Typography:** Single sans family with tabular numerals (`tnum`) for counts, coordinates, and prices. Weights 400, 500, 600; sentence case everywhere.
+- **Typography:** **IBM Plex Sans** (variable sans-serif, OFL, with system sans-serif fallback until bundled) using tabular numerals (`tnum`) for counts, coordinates, and prices. Chosen for technical legibility at dense map-overlay and table sizes without falling back to generic AI defaults (Inter, Geist, Space Grotesk). Weights 400, 500, 600; sentence case everywhere.
 - **Spacing & Radius:** `4, 8, 12, 16, 24, 32 dp` spacing scale; `8dp` controls, `12dp` cards, `16dp` sheets/panes. Minimum `48dp` touch targets.
 
 ## 3. Motion System (`Motion` tokens)

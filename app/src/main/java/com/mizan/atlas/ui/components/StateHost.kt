@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.mizan.atlas.R
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
@@ -83,7 +82,7 @@ private fun ShimmerPlaceholder(modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(if (index % 2 == 0) 1f else 0.72f)
-                    .height(20.dp)
+                    .height(AtlasSpacing.shimmerLineHeight)
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
@@ -100,7 +99,7 @@ private fun EmptyState(
 ) {
     Box(modifier = modifier.padding(AtlasSpacing.lg), contentAlignment = Alignment.Center) {
         Column(
-            modifier = Modifier.widthIn(max = 420.dp),
+            modifier = Modifier.widthIn(max = AtlasSpacing.compactMessageMaxWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
         ) {
@@ -122,7 +121,7 @@ private fun ErrorState(
 ) {
     Box(modifier = modifier.padding(AtlasSpacing.lg), contentAlignment = Alignment.Center) {
         Column(
-            modifier = Modifier.widthIn(max = 420.dp),
+            modifier = Modifier.widthIn(max = AtlasSpacing.compactMessageMaxWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
         ) {

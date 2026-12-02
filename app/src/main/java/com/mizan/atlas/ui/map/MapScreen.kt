@@ -1,7 +1,6 @@
 package com.mizan.atlas.ui.map
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
@@ -57,7 +55,7 @@ import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
-import java.util.Locale
+import com.mizan.atlas.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun MapScreen(
@@ -94,7 +92,7 @@ fun MapScreenContent(
         WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
     )
     var resetNorthToken by remember { mutableIntStateOf(0) }
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalIsDarkTheme.current
 
     Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -187,9 +185,9 @@ private fun MapErrorBanner(error: String, onRefresh: () -> Unit) {
 private fun MapSideDetailPane(feature: MapFeature, onClose: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        tonalElevation = AtlasSpacing.paneTonalElevation,
         modifier = Modifier
-            .width(360.dp)
+            .width(AtlasSpacing.sidePaneWidth)
             .fillMaxHeight(),
     ) {
         EarthquakeDetailContent(
@@ -244,7 +242,7 @@ private fun LayerChipBar(
         item(key = "freshness") {
             val freshnessText = when {
                 isRefreshing -> stringResource(R.string.map_refreshing)
-                updatedAtEpochMs != null -> formatFreshnessLabel(updatedAtEpochMs)
+                updatedAtEpochMs != null -> localizedFreshnessLabel(updatedAtEpochMs)
                 else -> stringResource(R.string.map_not_synced)
             }
             FilterChip(
@@ -254,7 +252,7 @@ private fun LayerChipBar(
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(AtlasSpacing.iconSmall),
                     )
                 },
                 label = { Text(text = freshnessText) },
@@ -270,6 +268,7 @@ fun EarthquakeDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
+    val unknown = stringResource(R.string.detail_unknown)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -295,19 +294,22 @@ fun EarthquakeDetailContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         DetailRow(
-            label = "Magnitude",
-            value = feature.magnitude?.let { String.format(Locale.US, "M %.1f", it) } ?: "Unknown",
+            label = stringResource(R.string.detail_magnitude),
+            value = feature.magnitude?.let { stringResource(R.string.detail_magnitude_format, it) } ?: unknown,
         )
         DetailRow(
-            label = "Depth",
-            value = feature.depthKm?.let { String.format(Locale.US, "%.1f km", it) } ?: "Unknown",
+            label = stringResource(R.string.detail_depth),
+            value = feature.depthKm?.let { stringResource(R.string.detail_depth_format, it) } ?: unknown,
         )
         DetailRow(
-            label = "Coordinates",
-            value = String.format(Locale.US, "%.3f, %.3f", feature.lat, feature.lon),
+            label = stringResource(R.string.detail_coordinates),
+            value = stringResource(R.string.detail_coordinates_format, feature.lat, feature.lon),
         )
-        DetailRow(label = "Time (UTC)", value = feature.timeIso.ifBlank { "Unknown" })
-        DetailRow(label = "Source", value = feature.source)
+        DetailRow(
+            label = stringResource(R.string.detail_time_utc),
+            value = feature.timeIso.ifBlank { unknown },
+        )
+        DetailRow(label = stringResource(R.string.detail_source), value = feature.source)
 
         val url = feature.url
         if (!url.isNullOrBlank()) {
@@ -343,17 +345,18 @@ private fun DetailRow(label: String, value: String) {
 @Composable
 fun SeverityBadge(severity: Int, modifier: Modifier = Modifier) {
     val label = when (severity.coerceIn(0, 4)) {
-        0 -> "Minor (S0)"
-        1 -> "Low (S1)"
-        2 -> "Moderate (S2)"
-        3 -> "High (S3)"
-        else -> "Critical (S4)"
+        0 -> stringResource(R.string.severity_0)
+        1 -> stringResource(R.string.severity_1)
+        2 -> stringResource(R.string.severity_2)
+        3 -> stringResource(R.string.severity_3)
+        else -> stringResource(R.string.severity_4)
     }
+    val cd = stringResource(R.string.severity_cd, label)
     val dotColor = AtlasColors.severityColor(severity)
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.small,
-        modifier = modifier.semantics { contentDescription = "Severity $label" },
+        modifier = modifier.semantics { contentDescription = cd },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = AtlasSpacing.xs, vertical = AtlasSpacing.xxs),
@@ -362,7 +365,7 @@ fun SeverityBadge(severity: Int, modifier: Modifier = Modifier) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(AtlasSpacing.statusDot)
                     .clip(CircleShape)
                     .background(dotColor),
             )
@@ -372,6 +375,16 @@ fun SeverityBadge(severity: Int, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+    }
+}
+
+@Composable
+private fun localizedFreshnessLabel(updatedAtEpochMs: Long): String {
+    val diffMinutes = ((System.currentTimeMillis() - updatedAtEpochMs) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMinutes < 1L -> stringResource(R.string.freshness_just_now)
+        diffMinutes < 60L -> stringResource(R.string.freshness_minutes_ago, diffMinutes)
+        else -> stringResource(R.string.freshness_hours_ago, diffMinutes / 60L)
     }
 }
 
