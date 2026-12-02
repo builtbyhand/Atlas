@@ -1,5 +1,72 @@
 # Milestone Report
 
+## M3 News Feed & Scoped-Down Free-Plan Worker (Commit `268e6df`)
+
+### What Was Implemented
+- **Free-Plan Cron & CPU Scoping (`DECISIONS.md`, `worker/wrangler.toml`, `worker/src/index.ts`, `worker/src/wildfires.ts`):**
+  - Stayed on the Cloudflare Workers Free plan (`10 ms` CPU cap, `1,000` KV writes/day, up to 5 Cron Triggers).
+  - Isolated cron schedules: `*/15 * * * *` (earthquakes + weather_alerts), `10,40 * * * *` (disasters + news), `20,50 * * * *` (wildfires rotated across 4 regional bounding boxes and capped at `FREE_PLAN_FIRMS_ROW_CAP = 1000` rows).
+  - Pre-M3 CPU measurements (`node` on esbuild bundles):
+    - `GDACS RSS` (`fixtures/gdacs_rss.xml`, 9,304 lines, 172 items): `wall = 2.43 ms`, `cpu = 2.40 ms`
+    - `All 13 RSS feeds` (`fixtures/news/*.xml`, 305 items): `wall = 0.59 ms`, `cpu = 0.65 ms`
+    - `FIRMS` (`1,000` rows): `wall = 3.29 ms`, `cpu = 3.81 ms` (`2,000` rows exceeded `10 ms` at `11.53 ms`)
+- **Worker News Endpoint & Parsers (`worker/src/news.ts`, `worker/src/index.ts`, `worker/test/news.test.ts`):**
+  - Implemented `parseRssFeed` for all 13 feeds in `feeds.json` (`BBC News`, `Al Jazeera`, `NPR`) and `parseGdeltDocJson` for GDELT DOC 2.0 (`fixtures/gdelt_doc.json`).
+  - Implemented `deduplicateAndSortNews` (canonical URL stripping `utm_*`/trailing slash + normalized title deduplication, enriching missing `imageUrl`/`summary`) and `queryNewsItems` (region filtering + cursor pagination).
+  - Added `GET /v1/news?region={code}&limit={n}&cursor={c}` with ETag / `304 Not Modified` support and `400` validation for invalid `limit`.
+- **Android Data Layer (`NewsModels.kt`, `NewsEntity.kt`, `AtlasDatabase.kt`, `AtlasDao.kt`, `AtlasApiClient.kt`, `NewsRepository.kt`, `AppModule.kt`):**
+  - Added `NewsRegion`, `NewsItem`, `NewsPage`, and `NewsParser` (`kotlinx.serialization`).
+  - Migrated `AtlasDatabase` from v1 to v2 (`MIGRATION_1_2`) adding `news_items` with indices on `publishedAtEpochMs` and `region`.
+  - Added `AtlasApiClient.fetchNews` and offline-first `DefaultNewsRepository` with ETag caching and cursor pagination.
+- **Android Feed UI (`FeedViewModel.kt`, `FeedScreen.kt`, `AtlasApp.kt`, `Tokens.kt`, `strings.xml`):**
+  - Added `FeedViewModel` with region filtering, live headline/source/summary search, pull-to-refresh, and cursor `loadMore()`.
+  - Built `FeedScreen` using Material 3 `SearchBar`, region `FilterChip`s, `PullToRefreshBox`, `StateHost`, `LazyColumn` (`key = { it.id }`, `Modifier.animateItem`), Coil 3 `AsyncImage`, `SharedTransitionLayout` + `sharedElement` (active in single-pane transitions), adaptive `NavigableListDetailPaneScaffold`, and Android Custom Tabs (`androidx.browser:browser:1.10.0`).
+  - Added Compact/Medium/Expanded Light/Dark `@Preview`s and wired `FeedScreen()` into `AtlasApp.kt`.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 67ms
+ ✓ test/manifest.contract.test.ts (2 tests) 77ms
+ ✓ test/news.test.ts (6 tests) 136ms
+ ✓ test/m2Layers.test.ts (5 tests) 39ms
+
+ Test Files  4 passed (4)
+      Tests  18 passed (18)
+   Duration  535ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 3m 13s
+127 actionable tasks: 127 executed
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `EarthquakeParserTest`: `tests=2, failed=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failed=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failed=0, skipped=0`
+  - `FeedViewModelTest`: `tests=4, failed=0, skipped=0`
+  - `MapViewModelTest`: `tests=3, failed=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failed=0, skipped=0`
+  - Total: **16 passed, 0 failed, 0 skipped**.
+- **APK artifacts:** `app-debug.apk` (`74M`), `app-release.apk` (`51M`).
+
+### Unverified at Runtime
+- **Android UI / Device / Emulator:** `FeedScreenResponsiveTest`, `NavigableListDetailPaneScaffold` pane transitions, `SharedTransitionLayout` animations, `PullToRefreshBox`, Coil network image loading, Room `MIGRATION_1_2` on device, and `CustomTabsIntent` launch were compiled (`:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, `:app:assembleRelease`) but **not executed on an emulator or physical device**.
+- **Live Cloudflare Worker:** `pollNewsToKv` and `GET /v1/news` were tested against offline fixtures (`fixtures/news/*.xml`, `fixtures/gdelt_doc.json`) and a mock KV store, not against a live deployed Worker or live upstream RSS/GDELT/FIRMS endpoints.
+
+---
+
 ## M2 Review Round 2 (Commit `bc1d064`)
 
 ### What Was Fixed
