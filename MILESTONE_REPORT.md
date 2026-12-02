@@ -1,5 +1,59 @@
 # Milestone Report
 
+## M2 Review Fixes (Commit `f530aa8`)
+
+### What Was Fixed
+- **Per-Layer MapLibre Sources & Visual Identity (`MapLibreView.kt`, `LayerRepository.kt`):**
+  - Renamed `EarthquakeRepository.kt` to `LayerRepository.kt`.
+  - Removed shared `atlas-eq-*` IDs; each `MapLayer` (`earthquakes`, `wildfires`, `disasters`, `weather_alerts`) now has its own `GeoJsonSource` (`atlas-source-<layer>`), cluster `CircleLayer`s + count `SymbolLayer`, and unclustered `CircleLayer` (severity-coloured `0..4`, with distinct per-layer stroke colour/width, radius offset, and base opacity).
+  - Fade-in animation (`Animatable` + `snapshotFlow`) now runs **only when a layer transitions from disabled to enabled**, never on data refresh.
+- **Worker CPU Budget & Severity Sorting (`worker/src/wildfires.ts`, `weatherAlerts.ts`, `index.ts`):**
+  - Free-plan CPU limit verified: **10 ms active CPU per invocation** (`https://developers.cloudflare.com/workers/platform/limits/`).
+  - Both `normalizeFirmsCsv` and `normalizeNwsAlerts` now sort by `severity` descending (and `frp` descending for FIRMS) **before** applying the `5,000` feature cap.
+  - Switched `pollWildfiresToKv` to `MODIS_NRT/world/1` (smaller CSV than `VIIRS_SNPP_NRT/world/1` to fit the 10 ms Free-plan CPU limit; upgrading to Paid plan `$5/mo` allows `VIIRS_SNPP_NRT/world/1` with 30s+ CPU).
+- **Unit Tests (`DefaultLayerRepositoryTest.kt`, `MapViewModelTest.kt`):**
+  - Added `DefaultLayerRepositoryTest` using Ktor `MockEngine` + fake `AtlasDao` covering `200 OK`, `304 Not Modified`, HTTP 500 error preservation, and empty-set observation.
+- **Large-Screen & Input Support (`AtlasApp.kt`, `MapScreen.kt`, `MapLibreView.kt`):**
+  - Added scroll-wheel zoom (`MotionEvent.ACTION_SCROLL` / `AXIS_VSCROLL`) on `MapView`.
+  - Added keyboard shortcuts (`1`..`4` layer toggles, `L` layer sheet, `G` legend, `R` refresh) via `onPreviewKeyEvent`.
+  - Added tabletop posture split layout (`isTabletopPosture`: map on top half, sheet/detail on bottom half).
+  - Material 3 controls provide built-in hover and focus states; custom focus-ring styling and full keyboard tab-order audit remain **unverified at runtime**.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 68ms
+ ✓ test/m2Layers.test.ts (4 tests) 52ms
+ ✓ test/manifest.contract.test.ts (2 tests) 81ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Duration  374ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:testDebugUnitTest
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 5m 13s
+127 actionable tasks: 127 executed
+```
+- **Unit test counts:** `EarthquakeParserTest`: 2, `DefaultLayerRepositoryTest`: 2, `MapViewModelTest`: 2, `MotionAndTokensTest`: 2 (**8 passed, 0 skipped, 0 failures, 0 errors**).
+
+### Corrected Large Screen App Quality Checklist (M2)
+- Implemented in code: `NavigationSuiteScaffold`, `WIDTH_DP_MEDIUM_LOWER_BOUND` side pane, `isTabletopPosture` vertical split, `SavedStateHandle` camera/layer persistence, single `MapView` instance, scroll-wheel zoom, keyboard shortcuts (`1`–`4`, `L`, `G`, `R`), `48dp` touch targets, no orientation lock.
+- **Unverified at runtime (all):** Actual rendering, hover/focus ring visibility, tab order, scroll-wheel zoom, tabletop hinge clearance, and Macrobenchmark frame timings have not been executed on a device or emulator.
+
+---
+
 ## M2: More Layers, Layer Sheet, Legend, Font, and Benchmarks (Commit `aa11cfa`)
 
 ### What Was Built
