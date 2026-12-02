@@ -1,5 +1,74 @@
 # Milestone Report
 
+## M5 Markets, Conflict & Outages (Commit `55824f0`)
+
+### What Was Implemented
+- **CPU Reasoning Correction (`DECISIONS.md`):**
+  - Corrected the earlier CPU explanation: live Cloudflare logs showed `26 ms` (`wildfires`) and `32 ms` (`news`) runs succeeding with `outcome: "ok"` and zero `exceededCpu` errors, so the documented `10 ms` Free-plan limit is not enforced as a hard wall on short bursts.
+- **Worker M5 Sources & Free-Plan Piggybacked Crons (`worker/src/markets.ts`, `worker/src/conflict.ts`, `worker/src/outages.ts`, `worker/src/index.ts`):**
+  - **Markets (`GET /v1/markets`):** Frankfurter (`api.frankfurter.app`) 45-day FX range (`USD/EUR`, `USD/GBP`, `USD/JPY`, `USD/CHF`, `USD/CNY`, `USD/INR`) + FRED (`fredgraph.csv` with `cosd`) for `SP500`, `VIX`, `WTI`, `BRENT`, `US10Y`, `US2Y`. Piggybacked on `5,20,35,50 * * * *` (`minute === 5 || minute === 35`).
+  - **Conflict (`GET /v1/layers/conflict`):** Verified UCDP API access process on `https://ucdp.uu.se/apidocs/` (`mertcan.yilmaz@pcr.uu.se`, `x-ucdp-access-token` header, `gedevents/26.1?pagesize=100`). Uses `UCDP_ACCESS_TOKEN` secret with `UCDP_SAMPLE_FALLBACK` until the token is set, polled slowly every 6 hours (`minute === 10 && hour % 6 === 0` on `10,40 * * * *`).
+  - **Outages (`GET /v1/layers/outages`):** IODA v2 (`api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts?limit=50`) piggybacked on `*/15 * * * *` (`minute === 0 || minute === 30`).
+- **Live Post-Deploy Log Check (`atlas-api.mizanmuhammad20.workers.dev`):**
+  - **0 `exceededCpu` errors**, **0 errors** across post-deploy invocations:
+    - `5,20,35,50 * * * *`: `outcome: "ok"`, `cpuTimeMs: 7`
+    - `*/15 * * * *`: `outcome: "ok"`, `cpuTimeMs: 12`
+    - `12,42 * * * *`: `outcome: "ok"`, `cpuTimeMs: 10`
+    - `10,40 * * * *`: `outcome: "ok"`, `cpuTimeMs: 10`
+    - `GET /v1/markets`: `outcome: "ok"`, `cpuTimeMs: 1`; `GET /v1/manifest`: `outcome: "ok"`, `cpuTimeMs: 4`
+  - *Note:* Piggybacked `outages` (`:30`), `markets` (`:35`), and `conflict` (`18:10Z`) have not yet reached their scheduled minute/hour ticks in live production logs.
+- **Android M5 (`MarketModels.kt`, `AtlasApiClient.kt`, `MarketsRepository.kt`, `MarketsViewModel.kt`, `MarketsScreen.kt`, `MapViewModel.kt`, `MapLibreView.kt`, `Tokens.kt`, `AtlasApp.kt`):**
+  - Enabled `MapLayer.CONFLICT` and `MapLayer.OUTAGES` with distinct stroke tokens (`LayerConflictStroke`, `LayerOutageStroke`).
+  - Built `MarketsScreen` with delayed-data notice banner (`Delayed data (daily / EOD reference)`), category `FilterChip`s (`All`, `FX`, `Indices`, `Commodities`, `Macro`), `PullToRefreshBox`, `StateHost`, Vico 3 `CartesianChartHost` sparklines, `SnackbarHost` error banner, `SavedStateHandle` category persistence, and Compact/Medium/Expanded Light/Dark `@Preview`s.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/m5Sources.test.ts (3 tests) 32ms
+ ✓ test/earthquakes.test.ts (5 tests) 57ms
+ ✓ test/news.test.ts (8 tests) 124ms
+ ✓ test/m2Layers.test.ts (5 tests) 45ms
+ ✓ test/manifest.contract.test.ts (2 tests) 52ms
+
+ Test Files  5 passed (5)
+      Tests  23 passed (23)
+   Duration  553ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:testDebugUnitTest
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 6m 59s
+125 actionable tasks: 125 executed
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `AlertEvaluatorTest`: `tests=4, failed=0, skipped=0`
+  - `EarthquakeParserTest`: `tests=2, failed=0, skipped=0`
+  - `MarketsParserTest`: `tests=1, failed=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failed=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failed=0, skipped=0`
+  - `AlertsViewModelTest`: `tests=1, failed=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failed=0, skipped=0`
+  - `MapViewModelTest`: `tests=3, failed=0, skipped=0`
+  - `MarketsViewModelTest`: `tests=2, failed=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failed=0, skipped=0`
+  - Total: **27 passed, 0 failed, 0 skipped**.
+
+### Unverified at Runtime
+- **Android UI / Device / Emulator:** `MarketsScreenResponsiveTest`, Vico `CartesianChartHost` rendering, and MapLibre `conflict` / `outages` layers were compiled (`:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, `:app:assembleRelease`) but **not executed on an emulator or physical device**.
+- **Live M5 Cron Ticks:** `outages` (`:30`), `markets` (`:35`), and `conflict` (`18:10Z`) have not yet reached their scheduled UTC ticks on the deployed Worker; `conflict` also awaits `UCDP_ACCESS_TOKEN`.
+
+---
+
 ## Pre-M5 Live Wildfire Cap Audit & M5 Source Options
 
 ### 1. Live Wildfire Cap Check (6-Hour Cloudflare Observability Logs)
