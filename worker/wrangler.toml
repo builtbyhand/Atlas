@@ -9,4 +9,4 @@ compatibility_date = "2026-11-01"
 # id = "<your-kv-namespace-id>"
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "10,40 * * * *", "20,50 * * * *"]

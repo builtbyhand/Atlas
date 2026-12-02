@@ -5,10 +5,21 @@ import {
   MAX_FEATURES_PER_RESPONSE,
   normalizeUsgsEarthquakes,
 } from "./earthquakes";
+import {
+  DEFAULT_NEWS_FEEDS,
+  deduplicateAndSortNews,
+  GDELT_DOC_URL,
+  type NewsItem,
+  parseGdeltDocJson,
+  parseRssFeed,
+  queryNewsItems,
+  type StoredNewsRecord,
+} from "./news";
 import { normalizeNwsAlerts } from "./weatherAlerts";
-import { normalizeFirmsCsv } from "./wildfires";
+import { FREE_PLAN_FIRMS_ROW_CAP, normalizeFirmsCsv } from "./wildfires";
 
 export type { LayerId, AtlasFeature, AtlasFeatureCollection } from "./earthquakes";
+export type { NewsItem, NewsResponse } from "./news";
 
 export interface LayerStatus {
   id: LayerId;
@@ -244,23 +255,116 @@ export async function pollWeatherAlertsToKv(env: Env, fetcher: typeof fetch = fe
   );
 }
 
-export async function pollWildfiresToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+const FIRMS_REGIONAL_BBOXES = [
+  "-170,-60,-30,75", // Americas
+  "-25,-40,65,72",  // Europe & Africa
+  "65,-50,180,75",  // Asia & Oceania
+  "25,5,95,45",     // Middle East & South Asia
+] as const;
+
+export function selectFirmsRegionBbox(now: Date = new Date()): string {
+  const slot = Math.floor(now.getTime() / (30 * 60 * 1000));
+  return FIRMS_REGIONAL_BBOXES[slot % FIRMS_REGIONAL_BBOXES.length];
+}
+
+export async function pollWildfiresToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
   const key = env.NASA_FIRMS_MAP_KEY?.trim();
   if (!key) {
     console.warn("[cron:wildfires] NASA_FIRMS_MAP_KEY not configured; skipping poll");
     return;
   }
-  // MODIS_NRT/world/1 produces fewer rows than VIIRS_SNPP_NRT/world/1 to stay within the 10 ms Free-plan CPU limit.
-  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/world/1`;
+  const bbox = selectFirmsRegionBbox(now);
+  // Regional bbox + 1,000-row cap keeps MODIS_NRT within the 10 ms Free-plan CPU limit.
+  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/${bbox}/1`;
   await pollLayerToKv(
     "wildfires",
     firmsUrl,
     1800,
     "text/csv",
-    (text) => normalizeFirmsCsv(text),
+    (text) => normalizeFirmsCsv(text, FREE_PLAN_FIRMS_ROW_CAP),
     env,
     fetcher
   );
+}
+
+export async function pollNewsToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!env.ATLAS_KV) {
+    console.warn("[cron:news] ATLAS_KV binding missing; skipping KV write");
+    return;
+  }
+  const nowIso = now.toISOString();
+  const rssResults = await Promise.allSettled(
+    DEFAULT_NEWS_FEEDS.map(async (feed) => {
+      const response = await fetcher(feed.url, {
+        headers: {
+          "user-agent": USER_AGENT,
+          accept: "application/rss+xml, application/xml, text/xml",
+        },
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} from ${feed.id}`);
+      }
+      const xml = await response.text();
+      return parseRssFeed(xml, feed, nowIso);
+    })
+  );
+
+  const collected: NewsItem[] = [];
+  for (const res of rssResults) {
+    if (res.status === "fulfilled") {
+      collected.push(...res.value);
+    } else {
+      console.error("[cron:news] RSS fetch failed:", res.reason);
+    }
+  }
+
+  try {
+    const gdeltRes = await fetcher(GDELT_DOC_URL, {
+      headers: {
+        "user-agent": USER_AGENT,
+        accept: "application/json",
+      },
+    });
+    if (gdeltRes.ok) {
+      const json = await gdeltRes.json();
+      collected.push(...parseGdeltDocJson(json, nowIso));
+    } else {
+      console.error(`[cron:news] GDELT fetch failed: HTTP ${gdeltRes.status}`);
+    }
+  } catch (err) {
+    console.error("[cron:news] GDELT fetch error:", err);
+  }
+
+  const items = deduplicateAndSortNews(collected);
+  const body = JSON.stringify(items);
+  const record: StoredNewsRecord = {
+    etag: computeWeakEtag(body),
+    updatedAt: nowIso,
+    count: items.length,
+    ttlSeconds: 1800,
+    items,
+  };
+  await env.ATLAS_KV.put("news", JSON.stringify(record));
+}
+
+async function getStoredNewsItems(env: Env): Promise<NewsItem[]> {
+  if (!env.ATLAS_KV) return [];
+  const raw = await env.ATLAS_KV.get("news");
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as StoredNewsRecord;
+    return Array.isArray(parsed.items) ? parsed.items : [];
+  } catch {
+    return [];
+  }
 }
 
 export default {
@@ -276,6 +380,34 @@ export default {
     if (request.method === "GET" && url.pathname === "/v1/manifest") {
       const manifest = await buildManifest(env);
       return jsonResponse(manifest, 200, { "cache-control": "public, max-age=60" });
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/news") {
+      const region = url.searchParams.get("region");
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit !== null ? Number(rawLimit) : null;
+      if (rawLimit !== null && (!Number.isFinite(limit) || (limit ?? 0) <= 0)) {
+        return jsonResponse(
+          { error: "invalid_limit", message: "limit must be a positive integer" },
+          400
+        );
+      }
+      const cursor = url.searchParams.get("cursor");
+      const items = await getStoredNewsItems(env);
+      const result = queryNewsItems(items, { region, limit, cursor });
+      const body = JSON.stringify(result);
+      const etag = computeWeakEtag(body);
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, { status: 304, headers: { etag } });
+      }
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=60",
+          etag,
+        },
+      });
     }
 
     if (request.method === "GET" && url.pathname.startsWith("/v1/layers/")) {
@@ -318,14 +450,22 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const minute = new Date(controller.scheduledTime).getUTCMinutes();
-    const tasks: Array<Promise<void>> = [
-      pollEarthquakesToKv(env),
-      pollWeatherAlertsToKv(env),
-    ];
-    if (minute === 0 || minute === 30) {
-      tasks.push(pollDisastersToKv(env), pollWildfiresToKv(env));
+    const scheduledDate = new Date(controller.scheduledTime);
+    const minute = scheduledDate.getUTCMinutes();
+    const tasks: Array<Promise<void>> = [];
+
+    if (minute % 15 === 0) {
+      tasks.push(pollEarthquakesToKv(env), pollWeatherAlertsToKv(env));
     }
-    ctx.waitUntil(Promise.all(tasks));
+    if (minute === 10 || minute === 40) {
+      tasks.push(pollDisastersToKv(env), pollNewsToKv(env, fetch, scheduledDate));
+    }
+    if (minute === 20 || minute === 50) {
+      tasks.push(pollWildfiresToKv(env, fetch, scheduledDate));
+    }
+
+    if (tasks.length > 0) {
+      ctx.waitUntil(Promise.all(tasks));
+    }
   },
 } satisfies ExportedHandler<Env>;

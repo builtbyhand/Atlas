@@ -3,6 +3,7 @@ package com.mizan.atlas.data.repository
 import com.mizan.atlas.data.local.AtlasDao
 import com.mizan.atlas.data.local.LayerFeatureEntity
 import com.mizan.atlas.data.local.LayerMetaEntity
+import com.mizan.atlas.data.local.NewsEntity
 import com.mizan.atlas.data.remote.AtlasApiClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -114,6 +115,26 @@ class DefaultLayerRepositoryTest {
 
         override suspend fun upsertLayerMeta(meta: LayerMetaEntity) {
             metas.value = metas.value + (meta.layer to meta)
+        }
+
+        private val news = MutableStateFlow<List<NewsEntity>>(emptyList())
+
+        override fun observeAllNews(): Flow<List<NewsEntity>> = news
+
+        override fun observeNewsByRegion(region: String): Flow<List<NewsEntity>> =
+            news.map { list -> list.filter { it.region == region } }
+
+        override suspend fun upsertNews(items: List<NewsEntity>) {
+            val ids = items.map { it.id }.toSet()
+            news.value = news.value.filterNot { it.id in ids } + items
+        }
+
+        override suspend fun clearNews() {
+            news.value = emptyList()
+        }
+
+        override suspend fun deleteNewsByRegion(region: String) {
+            news.value = news.value.filterNot { it.region == region }
         }
     }
 }

@@ -37,4 +37,29 @@ interface AtlasDao {
         insertFeatures(features)
         upsertLayerMeta(meta)
     }
+
+    @Query("SELECT * FROM news_items ORDER BY publishedAtEpochMs DESC")
+    fun observeAllNews(): Flow<List<NewsEntity>>
+
+    @Query("SELECT * FROM news_items WHERE region = :region ORDER BY publishedAtEpochMs DESC")
+    fun observeNewsByRegion(region: String): Flow<List<NewsEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNews(items: List<NewsEntity>)
+
+    @Query("DELETE FROM news_items")
+    suspend fun clearNews()
+
+    @Query("DELETE FROM news_items WHERE region = :region")
+    suspend fun deleteNewsByRegion(region: String)
+
+    @Transaction
+    suspend fun replaceNews(region: String?, items: List<NewsEntity>) {
+        if (region.isNullOrBlank() || region == "global") {
+            clearNews()
+        } else {
+            deleteNewsByRegion(region)
+        }
+        upsertNews(items)
+    }
 }

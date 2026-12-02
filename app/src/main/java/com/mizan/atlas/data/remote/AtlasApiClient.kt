@@ -3,6 +3,8 @@ package com.mizan.atlas.data.remote
 import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.data.model.AtlasGeoJsonParser
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.data.model.NewsPage
+import com.mizan.atlas.data.model.NewsParser
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -17,6 +19,12 @@ sealed interface FetchLayerResult {
     data class Updated(val features: List<MapFeature>, val etag: String?) : FetchLayerResult
     data object NotModified : FetchLayerResult
     data class Error(val message: String) : FetchLayerResult
+}
+
+sealed interface FetchNewsResult {
+    data class Updated(val page: NewsPage, val etag: String?) : FetchNewsResult
+    data object NotModified : FetchNewsResult
+    data class Error(val message: String) : FetchNewsResult
 }
 
 @Singleton
@@ -53,6 +61,40 @@ class AtlasApiClient @Inject constructor(
             }
         }.getOrElse { throwable ->
             FetchLayerResult.Error(throwable.message ?: "Network request failed")
+        }
+    }
+
+    suspend fun fetchNews(
+        region: String? = null,
+        limit: Int = 30,
+        cursor: String? = null,
+        etag: String? = null,
+    ): FetchNewsResult {
+        return runCatching {
+            val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/news") {
+                if (!etag.isNullOrBlank()) {
+                    header(HttpHeaders.IfNoneMatch, etag)
+                }
+                if (!region.isNullOrBlank()) {
+                    parameter("region", region)
+                }
+                parameter("limit", limit)
+                if (!cursor.isNullOrBlank()) {
+                    parameter("cursor", cursor)
+                }
+            }
+            when (response.status) {
+                HttpStatusCode.NotModified -> FetchNewsResult.NotModified
+                HttpStatusCode.OK -> {
+                    val body = response.bodyAsText()
+                    val page = NewsParser.parseNewsResponse(body)
+                    val nextEtag = response.headers[HttpHeaders.ETag]
+                    FetchNewsResult.Updated(page = page, etag = nextEtag)
+                }
+                else -> FetchNewsResult.Error("Atlas API returned ${response.status.value}")
+            }
+        }.getOrElse { throwable ->
+            FetchNewsResult.Error(throwable.message ?: "Network request failed")
         }
     }
 }

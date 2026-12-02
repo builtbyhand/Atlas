@@ -42,6 +42,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.mizan.atlas.R
+import com.mizan.atlas.ui.feed.FeedScreen
 import com.mizan.atlas.ui.map.MapScreen
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
@@ -124,11 +125,7 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                     MapScreen(isTabletopPosture = foldPosture == "Tabletop")
                 }
                 composable<FeedRoute> {
-                    DestinationShell(
-                        title = stringResource(R.string.nav_feed),
-                        detail = stringResource(R.string.shell_feed_placeholder),
-                        constrainWidth = true,
-                    )
+                    FeedScreen()
                 }
                 composable<MarketsRoute> {
                     DestinationShell(

@@ -42,6 +42,23 @@
     <string name="freshness_hours_ago">Updated %1$dh ago</string>
 
     <string name="shell_feed_placeholder">Region-filtered news feed arrives in M3.</string>
+    <string name="feed_search_hint">Search headlines or sources</string>
+    <string name="feed_clear_search">Clear search</string>
+    <string name="feed_open_article">Open full article</string>
+    <string name="feed_read_source">Read on %1$s</string>
+    <string name="feed_empty_title">No stories match</string>
+    <string name="feed_empty_subtitle">Try another region or pull down to refresh.</string>
+    <string name="feed_select_article">Select a story to read its summary and open the source article.</string>
+    <string name="feed_thumbnail_cd">Story image for %1$s</string>
+    <string name="feed_back">Back to feed</string>
+    <string name="feed_region_global">Global</string>
+    <string name="feed_region_europe">Europe</string>
+    <string name="feed_region_mena">Middle East</string>
+    <string name="feed_region_africa">Africa</string>
+    <string name="feed_region_asia">Asia</string>
+    <string name="feed_region_oceania">Oceania</string>
+    <string name="feed_region_latam">Latin America</string>
+    <string name="feed_region_north_america">North America</string>
     <string name="shell_markets_placeholder">Indices, FX, commodities, and macro series arrive in M5.</string>
     <string name="shell_alerts_placeholder">Severity alerts and quiet hours arrive in M4.</string>
     <string name="shell_settings_placeholder">Layer defaults, units, theme, and attributions.</string>

@@ -5,7 +5,9 @@ import androidx.room.Room
 import com.mizan.atlas.data.local.AtlasDao
 import com.mizan.atlas.data.local.AtlasDatabase
 import com.mizan.atlas.data.repository.DefaultLayerRepository
+import com.mizan.atlas.data.repository.DefaultNewsRepository
 import com.mizan.atlas.data.repository.LayerRepository
+import com.mizan.atlas.data.repository.NewsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -52,7 +54,8 @@ object AppModule {
             context,
             AtlasDatabase::class.java,
             "atlas.db",
-        ).build()
+        ).addMigrations(AtlasDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideAtlasDao(database: AtlasDatabase): AtlasDao = database.atlasDao()
@@ -67,4 +70,10 @@ abstract class RepositoryModule {
     abstract fun bindLayerRepository(
         impl: DefaultLayerRepository,
     ): LayerRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNewsRepository(
+        impl: DefaultNewsRepository,
+    ): NewsRepository
 }

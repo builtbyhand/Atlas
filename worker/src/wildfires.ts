@@ -27,7 +27,13 @@ export function mapFireSeverity(confidence: string, frp: number | null): 0 | 1 |
   }
 }
 
-export function normalizeFirmsCsv(csvText: string): AtlasFeatureCollection {
+export const FREE_PLAN_FIRMS_ROW_CAP = 1000;
+
+export function normalizeFirmsCsv(
+  csvText: string,
+  maxFeatures = MAX_FEATURES_PER_RESPONSE,
+): AtlasFeatureCollection {
+  const cap = Math.min(maxFeatures, MAX_FEATURES_PER_RESPONSE);
   const lines = csvText.split(/\r?\n/);
   if (lines.length < 2) {
     return {
@@ -113,8 +119,8 @@ export function normalizeFirmsCsv(csvText: string): AtlasFeatureCollection {
     return sevDiff !== 0 ? sevDiff : b.frp - a.frp;
   });
 
-  const truncated = parsed.length > MAX_FEATURES_PER_RESPONSE;
-  const features = parsed.slice(0, MAX_FEATURES_PER_RESPONSE).map((p) => p.feature);
+  const truncated = parsed.length > cap;
+  const features = parsed.slice(0, cap).map((p) => p.feature);
 
   return {
     type: "FeatureCollection",

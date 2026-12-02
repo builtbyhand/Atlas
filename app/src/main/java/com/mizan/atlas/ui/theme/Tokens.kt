@@ -70,6 +70,8 @@ object AtlasSpacing {
     val iconSmall = 16.dp
     val statusDot = 8.dp
     val paneTonalElevation = 1.dp
+    val newsThumbnail = 76.dp
+    val newsHeroImageHeight = 200.dp
 }
 
 object AtlasRadius {
