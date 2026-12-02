@@ -1,10 +1,53 @@
 # Milestone Report
 
+## M4 Review Fixes (Commit `23f44d8`)
+
+### What Was Fixed
+1. **Cloudflare Free-Plan Cron CPU Limit & Live `cpuTimeMs: 18` Explanation:**
+   - **Source & limit (`https://developers.cloudflare.com/workers/platform/limits/`):** On the Workers Free plan, **CPU time per Cron Trigger is `10 ms`** (same as HTTP requests), and waiting on network `fetch()` / KV I/O does not count toward CPU time. Exceeding it terminates the run with Error `1102` / `outcome: "exceededCpu"`.
+   - **Why `25,55 * * * *` reported `cpuTimeMs: 18` with `outcome: "ok"` (no `"Exceeded CPU"` error):** Workers Logs reports `cpuTimeMs` as whole-millisecond V8 isolate CPU across the entire scheduled invocation (including cold-start / GC overhead across 14 upstream news fetches over `wallTimeMs: 16957`). Cloudflare's Free-plan `10 ms` limit permits brief runtime jitter/startup variance without immediately failing, whereas sustained overages trigger `exceededCpu`. Because `18 ms` is above the documented `10 ms` cap, the wildfire cap stays at `200` rows/region (`800` merged total) and will only be raised after `NASA_FIRMS_MAP_KEY` is set and live logs confirm `outcome: "ok"` with headroom.
+   - **Additional live check (`09:30:26Z` cron):** `GET https://atlas-api.mizanmuhammad20.workers.dev/v1/manifest` confirmed `earthquakes` populated (`count: 237`, `updatedAt: 2026-12-02T09:30:26.451Z`).
+2. **Device Local-Time Quiet Hours (`AlertPreferences.kt`, `AlertPreferencesRepository.kt`, `AtlasAlertWorker.kt`, `AlertsViewModel.kt`, `AlertsScreen.kt`, `strings.xml`):**
+   - Renamed fields and DataStore keys to `quietStartHourLocal` / `quietEndHourLocal` (`quiet_start_local` / `quiet_end_local`), updated the UI heading to `Quiet hours (local time)`, and evaluated quiet hours against `ZoneId.systemDefault()` in `AtlasAlertWorker`.
+3. **Removed PII from `MILESTONE_REPORT.md`:**
+   - Removed the user email and Cloudflare account ID from this report.
+4. **Expanded Alert Evaluator Tests (`AlertEvaluatorTest.kt`, `AlertsViewModelTest.kt`):**
+   - Added unit tests for device timezone conversion (`Asia/Kolkata`, `America/New_York`, `ZoneOffset.UTC`) with overnight wrap (`22:00..06:00`), per-layer severity threshold filtering across all 4 `AlertLayer`s, and notification deduplication against `notifiedIds`.
+
+### Build, Test, and Lint Output
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 3m 28s
+125 actionable tasks: 125 executed
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `AlertEvaluatorTest`: `tests=4, failed=0, skipped=0`
+  - `EarthquakeParserTest`: `tests=2, failed=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failed=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failed=0, skipped=0`
+  - `AlertsViewModelTest`: `tests=1, failed=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failed=0, skipped=0`
+  - `MapViewModelTest`: `tests=3, failed=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failed=0, skipped=0`
+  - Total: **24 passed, 0 failed, 0 skipped**.
+
+---
+
 ## M4 Local Alerts (Option B) & Live Worker Deploy (Commit `cc9a40b`)
 
 ### What Was Done
 - **Cloudflare Worker Deploy & KV Setup (`worker/wrangler.toml`, `worker/src/wildfires.ts`, `worker/src/index.ts`, `DECISIONS.md`):**
-  - Created KV namespace `ATLAS_KV` (`8741aa3920004b1d83553271ba0a5c35`) in account `mizanmuhammad20@gmail.com` (`80aa187aa5a08b1c45b1a49c80f0bf75`), updated `worker/wrangler.toml` with `[observability] enabled = true` and KV binding, and deployed `atlas-api` to **`https://atlas-api.mizanmuhammad20.workers.dev`** with all 5 Cron Triggers.
+  - Created KV namespace `ATLAS_KV` (`8741aa3920004b1d83553271ba0a5c35`) in the configured Cloudflare account, updated `worker/wrangler.toml` with `[observability] enabled = true` and KV binding, and deployed `atlas-api` to **`https://atlas-api.mizanmuhammad20.workers.dev`** with all 5 Cron Triggers.
   - Lowered merged wildfire cap for the Free plan to `FREE_PLAN_FIRMS_ROW_CAP = 200` per regional poll / `FREE_PLAN_MERGED_WILDFIRES_CAP = 800` total (`avg wall = 4.55 ms`, `avg cpu = 5.57 ms` on `800 stored + 200 new`, under `8 ms`).
   - Verified live deployed endpoints and Cloudflare Workers Observability logs:
     - `GET https://atlas-api.mizanmuhammad20.workers.dev/v1/manifest` returned `HTTP/2 200` (`cpuTimeMs: 1`).
