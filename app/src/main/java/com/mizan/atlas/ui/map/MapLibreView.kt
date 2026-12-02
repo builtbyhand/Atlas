@@ -71,10 +71,10 @@ private data class LayerVisualSpec(
 )
 
 private fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
-    MapLayer.EARTHQUAKES -> LayerVisualSpec(Color.WHITE, 1.25f, 0f, 1.0f)
-    MapLayer.WILDFIRES -> LayerVisualSpec(Color.rgb(255, 213, 79), 1.75f, -1f, 0.95f)
-    MapLayer.DISASTERS -> LayerVisualSpec(Color.rgb(11, 14, 17), 2.25f, 2f, 1.0f)
-    MapLayer.WEATHER_ALERTS -> LayerVisualSpec(Color.rgb(144, 202, 249), 1.75f, 1f, 0.8f)
+    MapLayer.EARTHQUAKES -> LayerVisualSpec(AtlasColors.LayerEarthquakeStroke.toArgb(), 1.25f, 0f, 1.0f)
+    MapLayer.WILDFIRES -> LayerVisualSpec(AtlasColors.LayerWildfireStroke.toArgb(), 1.75f, -1f, 0.95f)
+    MapLayer.DISASTERS -> LayerVisualSpec(AtlasColors.LayerDisasterStroke.toArgb(), 2.25f, 2f, 1.0f)
+    MapLayer.WEATHER_ALERTS -> LayerVisualSpec(AtlasColors.LayerWeatherAlertStroke.toArgb(), 1.75f, 1f, 0.8f)
 }
 
 @Composable
@@ -238,8 +238,9 @@ private fun MapLibreLifecycleEffect(mapView: MapView) {
         }
 
         val memoryCallbacks = object : ComponentCallbacks2 {
+            @Suppress("DEPRECATION")
             override fun onTrimMemory(level: Int) {
-                if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND && !destroyed) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !destroyed) {
                     mapView.onLowMemory()
                 }
             }
@@ -272,7 +273,6 @@ private fun MapLibreSourceEffects(
     selectedFeature: MapFeature?,
     reducedMotion: Boolean,
 ) {
-    val pulseProgress = remember { Animatable(0f) }
     var previousEnabled by remember { mutableStateOf<Set<MapLayer>>(emptySet()) }
 
     LaunchedEffect(loadedStyle, features, enabledLayers) {
@@ -289,6 +289,14 @@ private fun MapLibreSourceEffects(
         val style = loadedStyle ?: return@LaunchedEffect
         val newlyEnabled = enabledLayers - previousEnabled
         previousEnabled = enabledLayers
+
+        (enabledLayers - newlyEnabled).forEach { layer ->
+            val spec = visualSpecFor(layer)
+            style.getLayerAs<CircleLayer>(unclusteredLayerId(layer))?.setProperties(
+                PropertyFactory.circleOpacity(spec.baseOpacity),
+                PropertyFactory.circleStrokeOpacity(1f),
+            )
+        }
 
         newlyEnabled.forEach { layer ->
             val spec = visualSpecFor(layer)
@@ -309,15 +317,37 @@ private fun MapLibreSourceEffects(
                             )
                         }
                     }
-                    fade.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = Motion.STANDARD_MS, easing = Motion.standardEasing),
-                    )
-                    job.cancel()
+                    try {
+                        fade.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = Motion.STANDARD_MS, easing = Motion.standardEasing),
+                        )
+                    } finally {
+                        job.cancel()
+                        unclustered.setProperties(
+                            PropertyFactory.circleOpacity(spec.baseOpacity),
+                            PropertyFactory.circleStrokeOpacity(1f),
+                        )
+                    }
                 }
             }
         }
     }
+
+    MapLibreSelectionPulseEffect(
+        loadedStyle = loadedStyle,
+        selectedFeature = selectedFeature,
+        reducedMotion = reducedMotion,
+    )
+}
+
+@Composable
+private fun MapLibreSelectionPulseEffect(
+    loadedStyle: Style?,
+    selectedFeature: MapFeature?,
+    reducedMotion: Boolean,
+) {
+    val pulseProgress = remember { Animatable(0f) }
 
     LaunchedEffect(loadedStyle, selectedFeature, reducedMotion) {
         val style = loadedStyle ?: return@LaunchedEffect

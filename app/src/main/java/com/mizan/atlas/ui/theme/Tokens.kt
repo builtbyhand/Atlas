@@ -41,6 +41,11 @@ object AtlasColors {
     val Severity3 = Color(0xFFE06324)
     val Severity4 = Color(0xFFD93636)
 
+    val LayerEarthquakeStroke = Color(0xFFFFFFFF)
+    val LayerWildfireStroke = Color(0xFFFFD54F)
+    val LayerDisasterStroke = Color(0xFF0B0E11)
+    val LayerWeatherAlertStroke = Color(0xFF90CAF9)
+
     fun severityColor(level: Int): Color = when (level.coerceIn(0, 4)) {
         0 -> Severity0
         1 -> Severity1

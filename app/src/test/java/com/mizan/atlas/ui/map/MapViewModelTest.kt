@@ -126,12 +126,40 @@ class MapViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun disablingLayerDoesNotRefreshAndUpdatesLatestTimestamp() = runTest(dispatcher) {
+        val repo = FakeLayerRepository(
+            initialMeta = mapOf(
+                "earthquakes" to LayerMetaSnapshot("earthquakes", 1_000L, 1),
+                "disasters" to LayerMetaSnapshot("disasters", 5_000L, 2),
+            ),
+        )
+        val vm = MapViewModel(repo, SavedStateHandle())
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(1_000L, vm.uiState.value.latestUpdatedAtEpochMs)
+
+        vm.toggleLayer(MapLayer.DISASTERS)
+        advanceUntilIdle()
+        assertEquals(5_000L, vm.uiState.value.latestUpdatedAtEpochMs)
+        val refreshCountBeforeDisable = repo.refreshedLayers.size
+
+        vm.toggleLayer(MapLayer.DISASTERS)
+        advanceUntilIdle()
+        assertEquals(refreshCountBeforeDisable, repo.refreshedLayers.size)
+        assertEquals(1_000L, vm.uiState.value.latestUpdatedAtEpochMs)
+
+        collectJob.cancel()
+    }
+
     private class FakeLayerRepository(
         initial: List<MapFeature> = emptyList(),
+        initialMeta: Map<String, LayerMetaSnapshot> = emptyMap(),
         var nextResult: RefreshResult = RefreshResult.Success,
     ) : LayerRepository {
         private val allFeatures = MutableStateFlow(initial)
-        private val meta = MutableStateFlow<Map<String, LayerMetaSnapshot>>(emptyMap())
+        private val meta = MutableStateFlow(initialMeta)
         val refreshedLayers = mutableListOf<String>()
 
         override fun observeFeatures(layers: Set<String>): Flow<List<MapFeature>> =

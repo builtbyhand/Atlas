@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { normalizeGdacsRss } from "../src/disasters";
 import { normalizeNwsAlerts } from "../src/weatherAlerts";
-import { normalizeFirmsCsv } from "../src/wildfires";
+import { mapFireSeverity, normalizeFirmsCsv } from "../src/wildfires";
 import worker, { type AtlasFeatureCollection, type Env } from "../src/index";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,26 @@ describe("M2 layers normalizers and endpoints", () => {
     expect(result.features[0].properties.severity).toBe(4);
     expect(result.features[1].properties.severity).toBe(3);
     expect(result.features[2].properties.severity).toBe(2);
+  });
+
+  it("maps numeric MODIS confidence (0..100) and string VIIRS confidence", () => {
+    expect(mapFireSeverity("90", 20)).toBe(3);
+    expect(mapFireSeverity("55", 20)).toBe(2);
+    expect(mapFireSeverity("15", 20)).toBe(1);
+    expect(mapFireSeverity("high", 10)).toBe(3);
+    expect(mapFireSeverity("nominal", 10)).toBe(2);
+    expect(mapFireSeverity("low", 10)).toBe(1);
+    expect(mapFireSeverity("15", 120)).toBe(4);
+
+    const modisCsv = [
+      "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight",
+      "12.3456,78.9012,320.5,1.0,1.0,2026-12-01,1030,Aqua,MODIS,85,6.1NRT,290.1,35.2,D",
+      "-10.0,20.0,305.0,1.0,1.0,2026-12-01,1030,Terra,MODIS,20,6.1NRT,288.0,5.0,N",
+    ].join("\n");
+    const parsed = normalizeFirmsCsv(modisCsv);
+    expect(parsed.features.length).toBe(2);
+    expect(parsed.features[0].properties.severity).toBe(3);
+    expect(parsed.features[1].properties.severity).toBe(1);
   });
 
   it("serves disasters, weather_alerts, and wildfires from KV", async () => {

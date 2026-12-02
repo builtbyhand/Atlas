@@ -2,7 +2,17 @@ import { type AtlasFeature, type AtlasFeatureCollection, MAX_FEATURES_PER_RESPON
 
 export function mapFireSeverity(confidence: string, frp: number | null): 0 | 1 | 2 | 3 | 4 {
   if (frp !== null && frp >= 100) return 4;
-  switch (confidence.trim().toLowerCase()) {
+
+  const trimmed = confidence.trim().toLowerCase();
+  const numeric = Number(trimmed);
+  if (trimmed.length > 0 && Number.isFinite(numeric)) {
+    // MODIS confidence is 0..100
+    if (numeric >= 80) return 3;
+    if (numeric >= 30) return 2;
+    return 1;
+  }
+
+  switch (trimmed) {
     case "h":
     case "high":
       return 3;
@@ -35,7 +45,8 @@ export function normalizeFirmsCsv(csvText: string): AtlasFeatureCollection {
   const timeIdx = headers.indexOf("acq_time");
   const confIdx = headers.indexOf("confidence");
   const frpIdx = headers.indexOf("frp");
-  const brightIdx = headers.indexOf("bright_ti4");
+  const brightTi4Idx = headers.indexOf("bright_ti4");
+  const brightIdx = brightTi4Idx >= 0 ? brightTi4Idx : headers.indexOf("brightness");
   const satIdx = headers.indexOf("satellite");
 
   if (latIdx === -1 || lonIdx === -1) {
@@ -89,7 +100,7 @@ export function normalizeFirmsCsv(csvText: string): AtlasFeatureCollection {
           meta: {
             confidence: confidence || null,
             frp,
-            brightTi4: brightness,
+            brightness,
             satellite,
           },
         },
@@ -97,7 +108,6 @@ export function normalizeFirmsCsv(csvText: string): AtlasFeatureCollection {
     });
   }
 
-  // Sort by severity descending, then FRP descending before capping at 5,000.
   parsed.sort((a, b) => {
     const sevDiff = b.feature.properties.severity - a.feature.properties.severity;
     return sevDiff !== 0 ? sevDiff : b.frp - a.frp;
