@@ -1,5 +1,68 @@
 # Milestone Report
 
+## M4 Local Alerts (Option B) & Live Worker Deploy (Commit `cc9a40b`)
+
+### What Was Done
+- **Cloudflare Worker Deploy & KV Setup (`worker/wrangler.toml`, `worker/src/wildfires.ts`, `worker/src/index.ts`, `DECISIONS.md`):**
+  - Created KV namespace `ATLAS_KV` (`8741aa3920004b1d83553271ba0a5c35`) in account `mizanmuhammad20@gmail.com` (`80aa187aa5a08b1c45b1a49c80f0bf75`), updated `worker/wrangler.toml` with `[observability] enabled = true` and KV binding, and deployed `atlas-api` to **`https://atlas-api.mizanmuhammad20.workers.dev`** with all 5 Cron Triggers.
+  - Lowered merged wildfire cap for the Free plan to `FREE_PLAN_FIRMS_ROW_CAP = 200` per regional poll / `FREE_PLAN_MERGED_WILDFIRES_CAP = 800` total (`avg wall = 4.55 ms`, `avg cpu = 5.57 ms` on `800 stored + 200 new`, under `8 ms`).
+  - Verified live deployed endpoints and Cloudflare Workers Observability logs:
+    - `GET https://atlas-api.mizanmuhammad20.workers.dev/v1/manifest` returned `HTTP/2 200` (`cpuTimeMs: 1`).
+    - `GET https://atlas-api.mizanmuhammad20.workers.dev/v1/news?limit=2` returned real live Al Jazeera RSS articles populated by the `25,55 * * * *` cron run.
+    - Live observability log for `25,55 * * * *` reported `level: "info"`, `cpuTimeMs: 18` with **0 `"Exceeded CPU"` errors** and **0 errors** (note: earlier crons before `[observability]` was enabled at `09:18Z` did not emit telemetry).
+- **Android Pre-M4 Fixes (`gradle.properties`, `README.md`, `build.gradle.kts`, `app/build.gradle.kts`):**
+  - Made `ATLAS_API_BASE_URL` configurable via Gradle property (`gradle.properties` + `-PATLAS_API_BASE_URL=...`), defaulted to `https://atlas-api.mizanmuhammad20.workers.dev`, and documented it in `README.md`.
+  - Confirmed `app/google-services.json` is a real Firebase config (`project_id: "atlas-mizan"`, gitignored). Because Option B (Free plan + local notifications) was chosen, removed `google-services` plugin and `firebase-bom` / `firebase-messaging` from the build so fresh clones build without `app/google-services.json`.
+- **M4 Local Alerts & WorkManager (`AlertPreferences.kt`, `AlertPreferencesRepository.kt`, `AlertHistoryEntity.kt`, `AlertHistoryDao.kt`, `AtlasDatabase.kt`, `AlertNotificationHelper.kt`, `AtlasAlertWorker.kt`, `AlertScheduler.kt`, `AlertsViewModel.kt`, `AlertsScreen.kt`, `AtlasApp.kt`):**
+  - Added `AlertLayer` severity thresholds (`1..4`), UTC quiet hours (`start..end` including overnight wrap-around), `POST_NOTIFICATIONS` permission in `AndroidManifest.xml` and runtime permission banner in `AlertsScreen`.
+  - Migrated `AtlasDatabase` v2 -> v3 (`MIGRATION_2_3`) adding `alert_history`.
+  - Added `AtlasAlertWorker` (`PeriodicWorkRequest` every 15m + immediate `checkNow`) posting local notifications via `NotificationCompat` / `NotificationManagerCompat`.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 60ms
+ ✓ test/manifest.contract.test.ts (2 tests) 73ms
+ ✓ test/news.test.ts (8 tests) 125ms
+ ✓ test/m2Layers.test.ts (5 tests) 34ms
+
+ Test Files  4 passed (4)
+      Tests  20 passed (20)
+   Duration  564ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 3m 17s
+125 actionable tasks: 125 executed
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `AlertEvaluatorTest`: `tests=2, failed=0, skipped=0`
+  - `EarthquakeParserTest`: `tests=2, failed=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failed=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failed=0, skipped=0`
+  - `AlertsViewModelTest`: `tests=1, failed=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failed=0, skipped=0`
+  - `MapViewModelTest`: `tests=3, failed=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failed=0, skipped=0`
+  - Total: **22 passed, 0 failed, 0 skipped**.
+
+### Unverified at Runtime
+- **Android UI / Device / Emulator:** `AlertsScreenResponsiveTest`, `WorkManager` periodic/one-time execution of `AtlasAlertWorker`, `NotificationCompat` posting, and Room `MIGRATION_2_3` on device were compiled (`:app:compileDebugAndroidTestKotlin`, `:app:assembleDebug`, `:app:assembleRelease`) but **not executed on an emulator or physical device**.
+- **Wildfires Live Cron:** `NASA_FIRMS_MAP_KEY` is not yet set by the user, so live `wildfires` cron polling was not exercised against NASA FIRMS.
+
+---
+
 ## Pre-M4 Worker Wildfire Measurement & Deploy Docs (Commit `1a0773f`)
 
 ### Changes
