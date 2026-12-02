@@ -6,12 +6,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [LayerFeatureEntity::class, LayerMetaEntity::class, NewsEntity::class],
-    version = 2,
+    entities = [
+        LayerFeatureEntity::class,
+        LayerMetaEntity::class,
+        NewsEntity::class,
+        AlertHistoryEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class AtlasDatabase : RoomDatabase() {
     abstract fun atlasDao(): AtlasDao
+    abstract fun alertHistoryDao(): AlertHistoryDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -39,6 +45,28 @@ abstract class AtlasDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_news_items_region` " +
                         "ON `news_items` (`region`)",
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `alert_history` (
+                        `id` TEXT NOT NULL,
+                        `layer` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `severity` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `triggeredAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_alert_history_triggeredAtEpochMs` " +
+                        "ON `alert_history` (`triggeredAtEpochMs`)",
                 )
             }
         }

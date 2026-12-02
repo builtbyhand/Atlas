@@ -2,11 +2,12 @@ name = "atlas-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-# Create the KV namespace with: npx wrangler kv namespace create ATLAS_KV
-# Then uncomment and fill in your namespace id before deploying:
-# [[kv_namespaces]]
-# binding = "ATLAS_KV"
-# id = "<your-kv-namespace-id>"
+[observability]
+enabled = true
+
+[[kv_namespaces]]
+binding = "ATLAS_KV"
+id = "8741aa3920004b1d83553271ba0a5c35"
 
 [triggers]
 crons = [

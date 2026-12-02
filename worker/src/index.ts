@@ -18,6 +18,7 @@ import {
 import { normalizeNwsAlerts } from "./weatherAlerts";
 import {
   FREE_PLAN_FIRMS_ROW_CAP,
+  FREE_PLAN_MERGED_WILDFIRES_CAP,
   mergeRegionalWildfires,
   normalizeFirmsCsv,
 } from "./wildfires";
@@ -287,7 +288,7 @@ export async function pollWildfiresToKv(
   const existing = await readStoredLayer("wildfires", env);
   const existingFeatures = existing?.collection.features ?? [];
 
-  // Regional bbox + 1,000-row cap keeps MODIS_NRT within the 10 ms Free-plan CPU limit,
+  // Regional bbox + 200-row regional cap (800 merged total) keeps MODIS_NRT under 8 ms Free-plan CPU,
   // while merging into the single stored wildfires layer preserves the other 3 regions.
   const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/MODIS_NRT/${regionSlot.bbox}/1`;
   await pollLayerToKv(
@@ -297,7 +298,13 @@ export async function pollWildfiresToKv(
     "text/csv",
     (text) => {
       const regional = normalizeFirmsCsv(text, FREE_PLAN_FIRMS_ROW_CAP);
-      return mergeRegionalWildfires(existingFeatures, regional.features, regionSlot.id, now);
+      return mergeRegionalWildfires(
+        existingFeatures,
+        regional.features,
+        regionSlot.id,
+        now,
+        FREE_PLAN_MERGED_WILDFIRES_CAP,
+      );
     },
     env,
     fetcher,

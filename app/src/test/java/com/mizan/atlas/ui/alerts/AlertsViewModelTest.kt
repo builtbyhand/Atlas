@@ -1,0 +1,119 @@
+package com.mizan.atlas.ui.alerts
+
+import com.mizan.atlas.data.alerts.AlertLayer
+import com.mizan.atlas.data.alerts.AlertPreferences
+import com.mizan.atlas.data.alerts.AlertPreferencesRepository
+import com.mizan.atlas.data.local.AlertHistoryDao
+import com.mizan.atlas.data.local.AlertHistoryEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AlertsViewModelTest {
+
+    private val testDispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun updatesThresholdsQuietHoursAndClearsHistory() = runTest {
+        val prefsRepo = FakeAlertPreferencesRepository()
+        val dao = FakeAlertsDao()
+        val vm = AlertsViewModel(prefsRepo, dao)
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect()
+        }
+
+        assertTrue(vm.uiState.value.preferences.backgroundChecksEnabled)
+        assertEquals(1, vm.uiState.value.history.size)
+
+        vm.setBackgroundChecksEnabled(false)
+        vm.setLayerThreshold(AlertLayer.EARTHQUAKES, 4)
+        vm.setQuietHours(enabled = true, startHourUtc = 21, endHourUtc = 6)
+        vm.clearHistory()
+
+        val state = vm.uiState.value
+        assertFalse(state.preferences.backgroundChecksEnabled)
+        assertEquals(4, state.preferences.thresholdFor(AlertLayer.EARTHQUAKES))
+        assertTrue(state.preferences.quietHoursEnabled)
+        assertEquals(21, state.preferences.quietStartHourUtc)
+        assertEquals(6, state.preferences.quietEndHourUtc)
+        assertTrue(state.history.isEmpty())
+        job.cancel()
+    }
+
+    private class FakeAlertPreferencesRepository : AlertPreferencesRepository {
+        private val prefsFlow = MutableStateFlow(AlertPreferences())
+        private val idsFlow = MutableStateFlow<Set<String>>(emptySet())
+
+        override val preferences: Flow<AlertPreferences> = prefsFlow
+        override val notifiedEventIds: Flow<Set<String>> = idsFlow
+
+        override suspend fun setBackgroundChecksEnabled(enabled: Boolean) {
+            prefsFlow.value = prefsFlow.value.copy(backgroundChecksEnabled = enabled)
+        }
+
+        override suspend fun setLayerThreshold(layer: AlertLayer, threshold: Int) {
+            prefsFlow.value = prefsFlow.value.copy(
+                severityThresholds = prefsFlow.value.severityThresholds + (layer to threshold),
+            )
+        }
+
+        override suspend fun setQuietHours(enabled: Boolean, startHourUtc: Int, endHourUtc: Int) {
+            prefsFlow.value = prefsFlow.value.copy(
+                quietHoursEnabled = enabled,
+                quietStartHourUtc = startHourUtc,
+                quietEndHourUtc = endHourUtc,
+            )
+        }
+
+        override suspend fun recordNotifiedIds(newIds: Set<String>) {
+            idsFlow.value = idsFlow.value + newIds
+        }
+    }
+
+    private class FakeAlertsDao : AlertHistoryDao {
+        private val history = MutableStateFlow(
+            listOf(
+                AlertHistoryEntity(
+                    id = "eq:1",
+                    layer = "earthquakes",
+                    title = "M 6.0",
+                    severity = 3,
+                    source = "USGS",
+                    triggeredAtEpochMs = 1_764_672_000_000L,
+                ),
+            ),
+        )
+
+        override fun observeAlertHistory(): Flow<List<AlertHistoryEntity>> = history
+        override suspend fun insertAlertHistory(items: List<AlertHistoryEntity>) {
+            history.value = items + history.value
+        }
+        override suspend fun clearAlertHistory() {
+            history.value = emptyList()
+        }
+    }
+}

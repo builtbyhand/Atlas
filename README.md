@@ -25,6 +25,11 @@ Native Android global situational-awareness app (`com.mizan.atlas`) with a TypeS
 ./gradlew :app:assembleRelease
 ```
 
+`ATLAS_API_BASE_URL` defaults to the value in `gradle.properties` (`https://atlas-api.mizanmuhammad20.workers.dev`) and can be overridden per build:
+```bash
+./gradlew :app:assembleDebug -PATLAS_API_BASE_URL=https://atlas-api.<your-subdomain>.workers.dev
+```
+
 ### Cloudflare Worker (Local & Deploy)
 ```bash
 cd worker

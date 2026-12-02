@@ -42,6 +42,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.mizan.atlas.R
+import com.mizan.atlas.ui.alerts.AlertsScreen
 import com.mizan.atlas.ui.feed.FeedScreen
 import com.mizan.atlas.ui.map.MapScreen
 import com.mizan.atlas.ui.theme.AtlasSpacing
@@ -135,11 +136,7 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                     )
                 }
                 composable<AlertsRoute> {
-                    DestinationShell(
-                        title = stringResource(R.string.nav_alerts),
-                        detail = stringResource(R.string.shell_alerts_placeholder),
-                        constrainWidth = true,
-                    )
+                    AlertsScreen()
                 }
                 composable<SettingsRoute> {
                     DestinationShell(

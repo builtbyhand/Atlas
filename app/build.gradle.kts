@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.detekt)
-    alias(libs.plugins.google.services)
 }
 
 android {
@@ -19,7 +18,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        buildConfigField("String", "ATLAS_API_BASE_URL", "\"https://atlas-api.workers.dev\"")
+        val atlasApiBaseUrl = providers.gradleProperty("ATLAS_API_BASE_URL")
+            .getOrElse("https://atlas-api.mizanmuhammad20.workers.dev")
+        buildConfigField("String", "ATLAS_API_BASE_URL", "\"$atlasApiBaseUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -103,9 +104,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.lottie.compose)
-
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging)
 
     debugImplementation(libs.leakcanary.android)
     debugImplementation(libs.androidx.compose.ui.tooling)

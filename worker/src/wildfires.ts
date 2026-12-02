@@ -27,7 +27,8 @@ export function mapFireSeverity(confidence: string, frp: number | null): 0 | 1 |
   }
 }
 
-export const FREE_PLAN_FIRMS_ROW_CAP = 1000;
+export const FREE_PLAN_FIRMS_ROW_CAP = 200;
+export const FREE_PLAN_MERGED_WILDFIRES_CAP = 800;
 
 export function normalizeFirmsCsv(
   csvText: string,
