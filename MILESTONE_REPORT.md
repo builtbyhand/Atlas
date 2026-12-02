@@ -1,5 +1,18 @@
 # Milestone Report
 
+## Pre-M4 Worker Wildfire Measurement & Deploy Docs (Commit `1a0773f`)
+
+### Changes
+- **Removed duplicate `readStoredLayer` in `pollWildfiresToKv` (`worker/src/index.ts`):** Added optional `preloadedExisting` parameter to `pollLayerToKv` and passed the already-read `existing` record (`kvGets = 1` per poll).
+- **Documented exact Worker deploy & log steps in `README.md`:** Added `wrangler login`, `wrangler kv namespace create ATLAS_KV`, `wrangler secret put NASA_FIRMS_MAP_KEY`, `wrangler deploy`, `wrangler tail`, and `curl` verification commands.
+
+### Measurements & Worker Tests
+- **Full merged wildfire poll (`4,000` stored features across 4 `regionSlot`s + `1,000` new CSV rows, 5-run average):**
+  - `avg wall = 18.74 ms`, `avg cpu = 24.00 ms`, `kvGets = 1`, `mergedCount = 3120` (exceeds `10 ms` Free-plan CPU cap; fits Paid plan or requires lowering the merged wildfire cap on Free plan).
+- **Worker (`cd worker && npm run typecheck && npm test`):** `tsc --noEmit` passed; **4 test files, 20 tests passed** (`earthquakes.test.ts`: 5, `manifest.contract.test.ts`: 2, `news.test.ts`: 8, `m2Layers.test.ts`: 5).
+
+---
+
 ## M3 Review Fixes (Commit `5004b35`)
 
 ### What Was Fixed
