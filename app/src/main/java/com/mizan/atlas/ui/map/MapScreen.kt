@@ -71,6 +71,7 @@ fun MapScreen(
         onRefresh = { viewModel.refresh(force = true) },
         onSelectFeature = viewModel::selectFeature,
         onClearSelection = viewModel::clearSelection,
+        onCameraIdle = viewModel::onCameraIdle,
         onFlyToConsumed = viewModel::consumeFlyTo,
         modifier = modifier,
     )
@@ -84,6 +85,7 @@ fun MapScreenContent(
     onRefresh: () -> Unit,
     onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
+    onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,11 +101,13 @@ fun MapScreenContent(
             MapLibreView(
                 features = uiState.features,
                 selectedFeature = uiState.selectedFeature,
+                initialCamera = uiState.cameraState,
                 flyToTarget = uiState.flyToTarget,
                 resetNorthToken = resetNorthToken,
                 darkTheme = darkTheme,
                 onFeatureClick = onSelectFeature,
                 onEmptyMapClick = onClearSelection,
+                onCameraIdle = onCameraIdle,
                 onFlyToConsumed = onFlyToConsumed,
             )
 
@@ -407,6 +411,7 @@ private fun MapCompactDarkPreview() {
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},
+            onCameraIdle = { _, _, _, _, _ -> },
             onFlyToConsumed = {},
         )
     }
@@ -422,6 +427,7 @@ private fun MapMediumLightPreview() {
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},
+            onCameraIdle = { _, _, _, _, _ -> },
             onFlyToConsumed = {},
         )
     }
@@ -437,6 +443,7 @@ private fun MapExpandedDarkPreview() {
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},
+            onCameraIdle = { _, _, _, _, _ -> },
             onFlyToConsumed = {},
         )
     }

@@ -1,5 +1,7 @@
 package com.mizan.atlas.ui.map
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.graphics.Color
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -29,6 +32,8 @@ import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.Motion
 import com.mizan.atlas.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -59,11 +64,13 @@ private const val LAYER_SELECTED_PULSE = "atlas-eq-selected-pulse"
 fun MapLibreView(
     features: List<MapFeature>,
     selectedFeature: MapFeature?,
+    initialCamera: CameraState,
     flyToTarget: CameraFlyTarget?,
     resetNorthToken: Int,
     darkTheme: Boolean,
     onFeatureClick: (String) -> Unit,
     onEmptyMapClick: () -> Unit,
+    onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -76,7 +83,9 @@ fun MapLibreView(
     val reducedMotion = rememberReducedMotion()
     val currentOnFeatureClick by rememberUpdatedState(onFeatureClick)
     val currentOnEmptyClick by rememberUpdatedState(onEmptyMapClick)
+    val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnFlyToConsumed by rememberUpdatedState(onFlyToConsumed)
+    val currentInitialCamera by rememberUpdatedState(initialCamera)
 
     val mapView = remember {
         MapLibre.getInstance(context)
@@ -119,9 +128,13 @@ fun MapLibreView(
                     mapLibreMap = map
                     configureInitialMap(
                         map = map,
+                        initialCamera = currentInitialCamera,
                         reducedMotion = reducedMotion,
                         onFeatureClick = { currentOnFeatureClick(it) },
                         onEmptyClick = { currentOnEmptyClick() },
+                        onCameraIdle = { lat, lon, zoom, bearing, tilt ->
+                            currentOnCameraIdle(lat, lon, zoom, bearing, tilt)
+                        },
                     )
                 }
             }
@@ -148,22 +161,69 @@ private fun MapPreviewPlaceholder(featureCount: Int, modifier: Modifier = Modifi
 
 @Composable
 private fun MapLibreLifecycleEffect(mapView: MapView) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, mapView) {
+
+    DisposableEffect(lifecycleOwner, context, mapView) {
+        var created = false
+        var destroyed = false
+
+        fun ensureCreated() {
+            if (!created && !destroyed) {
+                created = true
+                mapView.onCreate(null)
+            }
+        }
+
+        fun destroyOnce() {
+            if (!destroyed) {
+                destroyed = true
+                mapView.onDestroy()
+            }
+        }
+
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            ensureCreated()
+        }
+
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_CREATE -> ensureCreated()
+                Lifecycle.Event.ON_START -> {
+                    ensureCreated()
+                    mapView.onStart()
+                }
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                Lifecycle.Event.ON_DESTROY -> destroyOnce()
                 else -> Unit
             }
         }
+
+        val memoryCallbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !destroyed) {
+                    mapView.onLowMemory()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                if (!destroyed) {
+                    mapView.onLowMemory()
+                }
+            }
+        }
+
         lifecycleOwner.lifecycle.addObserver(observer)
+        context.registerComponentCallbacks(memoryCallbacks)
         onDispose {
+            context.unregisterComponentCallbacks(memoryCallbacks)
             lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView.onDestroy()
+            destroyOnce()
         }
     }
 }
@@ -182,9 +242,10 @@ private fun MapLibreSourceEffects(
         style.getSourceAs<GeoJsonSource>(SOURCE_EARTHQUAKES)?.setGeoJson(toFeatureCollection(features))
     }
 
-    LaunchedEffect(loadedStyle, selectedFeature) {
+    LaunchedEffect(loadedStyle, selectedFeature, reducedMotion) {
         val style = loadedStyle ?: return@LaunchedEffect
         val selectedSource = style.getSourceAs<GeoJsonSource>(SOURCE_SELECTED) ?: return@LaunchedEffect
+        val pulseLayer = style.getLayerAs<CircleLayer>(LAYER_SELECTED_PULSE)
         val fc = if (selectedFeature == null) {
             FeatureCollection.fromFeatures(emptyArray())
         } else {
@@ -192,30 +253,32 @@ private fun MapLibreSourceEffects(
         }
         selectedSource.setGeoJson(fc)
 
-        if (selectedFeature != null && !reducedMotion) {
+        if (selectedFeature == null) {
+            pulseLayer?.setProperties(PropertyFactory.circleOpacity(0f))
+            pulseProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+
+        val collectorJob = launch {
+            snapshotFlow { pulseProgress.value }.collectLatest { t ->
+                pulseLayer?.setProperties(
+                    PropertyFactory.circleRadius(12f + (16f * t)),
+                    PropertyFactory.circleStrokeOpacity(0.7f * (1f - 0.5f * t)),
+                    PropertyFactory.circleOpacity(0.15f),
+                )
+            }
+        }
+
+        if (reducedMotion) {
+            pulseProgress.snapTo(1f)
+        } else {
             pulseProgress.snapTo(0f)
             pulseProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = Motion.EMPHASIZED_MS, easing = Motion.standardEasing),
             )
-        } else {
-            pulseProgress.snapTo(if (selectedFeature != null) 1f else 0f)
         }
-    }
-
-    LaunchedEffect(loadedStyle, pulseProgress.value, selectedFeature) {
-        val style = loadedStyle ?: return@LaunchedEffect
-        val pulseLayer = style.getLayerAs<CircleLayer>(LAYER_SELECTED_PULSE) ?: return@LaunchedEffect
-        if (selectedFeature == null) {
-            pulseLayer.setProperties(PropertyFactory.circleOpacity(0f))
-        } else {
-            val t = pulseProgress.value
-            pulseLayer.setProperties(
-                PropertyFactory.circleRadius(12f + (16f * t)),
-                PropertyFactory.circleStrokeOpacity(0.7f * (1f - 0.5f * t)),
-                PropertyFactory.circleOpacity(0.15f),
-            )
-        }
+        collectorJob.cancel()
     }
 }
 
@@ -250,14 +313,25 @@ private fun MapLibreCameraEffects(
 
 private fun configureInitialMap(
     map: MapLibreMap,
+    initialCamera: CameraState,
     reducedMotion: Boolean,
     onFeatureClick: (String) -> Unit,
     onEmptyClick: () -> Unit,
+    onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
 ) {
     map.cameraPosition = CameraPosition.Builder()
-        .target(LatLng(20.0, 0.0))
-        .zoom(1.8)
+        .target(LatLng(initialCamera.lat, initialCamera.lon))
+        .zoom(initialCamera.zoom)
+        .bearing(initialCamera.bearing)
+        .tilt(initialCamera.tilt)
         .build()
+    map.addOnCameraIdleListener {
+        val pos = map.cameraPosition
+        val target = pos.target
+        if (target != null) {
+            onCameraIdle(target.latitude, target.longitude, pos.zoom, pos.bearing, pos.tilt)
+        }
+    }
     map.addOnMapClickListener { latLng ->
         val screenPoint = map.projection.toScreenLocation(latLng)
         val hits = map.queryRenderedFeatures(

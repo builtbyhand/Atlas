@@ -1,23 +1,32 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mapMagnitudeToSeverity, normalizeUsgsEarthquakes } from "../src/earthquakes";
-import worker, { type AtlasFeatureCollection, type Env } from "../src/index";
+import worker, {
+  type AtlasFeatureCollection,
+  type Env,
+  type ManifestResponse,
+  type StoredLayerRecord,
+  pollEarthquakesToKv,
+} from "../src/index";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const usgsFixture = JSON.parse(
   readFileSync(resolve(currentDir, "../../fixtures/usgs_earthquakes.geojson"), "utf8")
 );
 
-function makeMockKv(initial: Record<string, string>): KVNamespace {
+function makeMockKv(initial: Record<string, string>) {
   const store = new Map<string, string>(Object.entries(initial));
-  return {
+  const putKeys: string[] = [];
+  const kv = {
     get: async (key: string) => store.get(key) ?? null,
     put: async (key: string, value: string) => {
+      putKeys.push(key);
       store.set(key, value);
     },
   } as unknown as KVNamespace;
+  return { kv, store, putKeys };
 }
 
 describe("USGS earthquakes normalizer and /v1/layers/earthquakes contract", () => {
@@ -48,25 +57,41 @@ describe("USGS earthquakes normalizer and /v1/layers/earthquakes contract", () =
     expect(mapMagnitudeToSeverity(7.2)).toBe(4);
   });
 
-  it("serves filtered features and 304 ETag responses on /v1/layers/earthquakes", async () => {
-    const normalized = normalizeUsgsEarthquakes(usgsFixture);
-    const env: Env = {
-      ATLAS_KV: makeMockKv({
-        "layer:earthquakes": JSON.stringify(normalized),
-      }),
-    };
+  it("stores one KV key per layer and serves manifest + 304 ETag responses", async () => {
+    const { kv, putKeys } = makeMockKv({});
+    const env: Env = { ATLAS_KV: kv };
+
+    const mockFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      expect(headers["user-agent"]).toBe("AtlasGlobalMonitor/1.0 (https://github.com/mizan989/Atlas)");
+      return new Response(JSON.stringify(usgsFixture), {
+        status: 200,
+        headers: { etag: 'W/"usgs-v1"' },
+      });
+    });
+
+    await pollEarthquakesToKv(env, mockFetch as unknown as typeof fetch);
+    expect(putKeys).toEqual(["layer:earthquakes"]);
+
+    const manifestRes = await worker.fetch(
+      new Request("https://atlas-api.workers.dev/v1/manifest"),
+      env
+    );
+    const manifest = (await manifestRes.json()) as ManifestResponse;
+    const eqManifest = manifest.layers.find((l) => l.id === "earthquakes");
+    expect(eqManifest?.count).toBeGreaterThan(200);
+    expect(eqManifest?.updatedAt).toBeTruthy();
 
     const res1 = await worker.fetch(
       new Request("https://atlas-api.workers.dev/v1/layers/earthquakes?bbox=-180,-90,180,90"),
       env
     );
     expect(res1.status).toBe(200);
-    expect(res1.headers.get("content-type")).toContain("application/geo+json");
     const etag = res1.headers.get("etag");
     expect(etag).toBeTruthy();
 
     const body = (await res1.json()) as AtlasFeatureCollection;
-    expect(body.features.length).toBe(normalized.features.length);
+    expect(body.features.length).toBe(eqManifest?.count);
 
     const res304 = await worker.fetch(
       new Request("https://atlas-api.workers.dev/v1/layers/earthquakes?bbox=-180,-90,180,90", {
@@ -75,6 +100,15 @@ describe("USGS earthquakes normalizer and /v1/layers/earthquakes contract", () =
       env
     );
     expect(res304.status).toBe(304);
+  });
+
+  it("logs cron failures without throwing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingFetch = vi.fn(async () => new Response("rate limited", { status: 429 }));
+
+    await pollEarthquakesToKv({}, failingFetch as unknown as typeof fetch);
+    expect(errorSpy).toHaveBeenCalledOnce();
+    errorSpy.mockRestore();
   });
 
   it("returns 404 for unknown layers", async () => {

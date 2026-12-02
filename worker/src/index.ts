@@ -19,11 +19,20 @@ export interface ManifestResponse {
   layers: LayerStatus[];
 }
 
+export interface StoredLayerRecord {
+  etag: string;
+  updatedAt: string;
+  count: number;
+  ttlSeconds: number;
+  collection: AtlasFeatureCollection;
+}
+
 export interface Env {
   ATLAS_KV?: KVNamespace;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
+const USER_AGENT = "AtlasGlobalMonitor/1.0 (https://github.com/mizan989/Atlas)";
 
 const DEFAULT_LAYERS: Array<{ id: LayerId; ttlSeconds: number }> = [
   { id: "earthquakes", ttlSeconds: 300 },
@@ -93,24 +102,37 @@ export function filterFeatureCollection(
   };
 }
 
+async function readStoredLayer(layer: LayerId, env: Env): Promise<StoredLayerRecord | null> {
+  if (!env.ATLAS_KV) return null;
+  const raw = await env.ATLAS_KV.get(`layer:${layer}`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredLayerRecord>;
+    if (parsed.collection && Array.isArray(parsed.collection.features)) {
+      return {
+        etag: typeof parsed.etag === "string" ? parsed.etag : "",
+        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+        count: typeof parsed.count === "number" ? parsed.count : parsed.collection.features.length,
+        ttlSeconds: typeof parsed.ttlSeconds === "number" ? parsed.ttlSeconds : 300,
+        collection: parsed.collection,
+      };
+    }
+  } catch {
+    // Ignore malformed KV entry and fall back to empty state.
+  }
+  return null;
+}
+
 export async function buildManifest(env: Env): Promise<ManifestResponse> {
   const layers: LayerStatus[] = await Promise.all(
     DEFAULT_LAYERS.map(async ({ id, ttlSeconds }) => {
-      const raw = env.ATLAS_KV ? await env.ATLAS_KV.get(`manifest:${id}`) : null;
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw) as Partial<LayerStatus>;
-          return {
-            id,
-            updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
-            count: typeof parsed.count === "number" ? parsed.count : 0,
-            ttlSeconds,
-          };
-        } catch {
-          // Fall back to empty metadata if cached manifest entry is malformed.
-        }
-      }
-      return { id, updatedAt: null, count: 0, ttlSeconds };
+      const stored = await readStoredLayer(id, env);
+      return {
+        id,
+        updatedAt: stored?.updatedAt || null,
+        count: stored?.count ?? 0,
+        ttlSeconds,
+      };
     })
   );
 
@@ -121,58 +143,54 @@ export async function buildManifest(env: Env): Promise<ManifestResponse> {
 }
 
 async function getLayerCollection(layer: LayerId, env: Env): Promise<AtlasFeatureCollection> {
-  if (env.ATLAS_KV) {
-    const cached = await env.ATLAS_KV.get(`layer:${layer}`);
-    if (cached) {
-      try {
-        return JSON.parse(cached) as AtlasFeatureCollection;
-      } catch {
-        // Fall through to empty collection on corrupt KV entry.
-      }
+  const stored = await readStoredLayer(layer, env);
+  return (
+    stored?.collection ?? {
+      type: "FeatureCollection",
+      maxFeatures: MAX_FEATURES_PER_RESPONSE,
+      truncated: false,
+      features: [],
     }
-  }
-  return {
-    type: "FeatureCollection",
-    maxFeatures: MAX_FEATURES_PER_RESPONSE,
-    truncated: false,
-    features: [],
-  };
+  );
 }
 
 export async function pollEarthquakesToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
-  const prevEtag = env.ATLAS_KV ? await env.ATLAS_KV.get("etag:earthquakes") : null;
-  const headers: Record<string, string> = {
-    "user-agent": "AtlasGlobalMonitor/1.0 (https://github.com/builtbyhand/Atlas)",
-    accept: "application/geo+json, application/json",
-  };
-  if (prevEtag) {
-    headers["if-none-match"] = prevEtag;
-  }
+  try {
+    const existing = await readStoredLayer("earthquakes", env);
+    const prevEtag = existing?.etag || null;
+    const headers: Record<string, string> = {
+      "user-agent": USER_AGENT,
+      accept: "application/geo+json, application/json",
+    };
+    if (prevEtag) {
+      headers["if-none-match"] = prevEtag;
+    }
 
-  const response = await fetcher(USGS_ALL_DAY_URL, { headers });
-  if (response.status === 304 || !response.ok) {
-    return;
-  }
+    const response = await fetcher(USGS_ALL_DAY_URL, { headers });
+    if (response.status === 304) {
+      return;
+    }
+    if (!response.ok) {
+      console.error(`[cron:earthquakes] upstream HTTP ${response.status} ${response.statusText}`);
+      return;
+    }
 
-  const raw = await response.json();
-  const normalized = normalizeUsgsEarthquakes(raw);
-  const serialized = JSON.stringify(normalized);
-  const nextEtag = response.headers.get("etag") ?? computeWeakEtag(serialized);
+    const raw = await response.json();
+    const normalized = normalizeUsgsEarthquakes(raw);
+    const nextEtag = response.headers.get("etag") ?? computeWeakEtag(JSON.stringify(normalized));
 
-  if (env.ATLAS_KV && nextEtag !== prevEtag) {
-    await Promise.all([
-      env.ATLAS_KV.put("layer:earthquakes", serialized),
-      env.ATLAS_KV.put("etag:earthquakes", nextEtag),
-      env.ATLAS_KV.put(
-        "manifest:earthquakes",
-        JSON.stringify({
-          id: "earthquakes",
-          updatedAt: new Date().toISOString(),
-          count: normalized.features.length,
-          ttlSeconds: 300,
-        })
-      ),
-    ]);
+    if (env.ATLAS_KV && nextEtag !== prevEtag) {
+      const record: StoredLayerRecord = {
+        etag: nextEtag,
+        updatedAt: new Date().toISOString(),
+        count: normalized.features.length,
+        ttlSeconds: 300,
+        collection: normalized,
+      };
+      await env.ATLAS_KV.put("layer:earthquakes", JSON.stringify(record));
+    }
+  } catch (error) {
+    console.error("[cron:earthquakes] poll failed", error);
   }
 }
 

@@ -1,5 +1,6 @@
 package com.mizan.atlas.ui.map
 
+import androidx.lifecycle.SavedStateHandle
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.repository.EarthquakeRepository
 import com.mizan.atlas.data.repository.RefreshResult
@@ -55,9 +56,14 @@ class MapViewModelTest {
             tsunami = false,
         )
         val repo = FakeEarthquakeRepository(initial = listOf(sample))
-        val vm = MapViewModel(repo)
+        val vm = MapViewModel(repo, SavedStateHandle())
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
+
+        vm.onCameraIdle(35.6, 139.7, 7.2, 15.0, 10.0)
+        advanceUntilIdle()
+        assertEquals(35.6, vm.uiState.value.cameraState.lat, 0.001)
+        assertEquals(7.2, vm.uiState.value.cameraState.zoom, 0.001)
 
         assertTrue(vm.uiState.value.earthquakesEnabled)
         assertEquals(1, vm.uiState.value.features.size)
@@ -83,7 +89,7 @@ class MapViewModelTest {
     @Test
     fun refreshFailureSurfacesErrorMessage() = runTest(dispatcher) {
         val repo = FakeEarthquakeRepository(nextResult = RefreshResult.Failure("Timeout"))
-        val vm = MapViewModel(repo)
+        val vm = MapViewModel(repo, SavedStateHandle())
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
