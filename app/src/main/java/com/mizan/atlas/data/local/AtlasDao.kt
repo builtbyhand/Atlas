@@ -9,11 +9,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AtlasDao {
-    @Query("SELECT * FROM layer_features WHERE layer = :layer ORDER BY timeEpochMs DESC")
-    fun observeFeatures(layer: String): Flow<List<LayerFeatureEntity>>
+    @Query("SELECT * FROM layer_features WHERE layer IN (:layers) ORDER BY timeEpochMs DESC")
+    fun observeFeaturesForLayers(layers: List<String>): Flow<List<LayerFeatureEntity>>
 
-    @Query("SELECT * FROM layer_meta WHERE layer = :layer LIMIT 1")
-    fun observeLayerMeta(layer: String): Flow<LayerMetaEntity?>
+    @Query("SELECT * FROM layer_meta")
+    fun observeAllLayerMeta(): Flow<List<LayerMetaEntity>>
 
     @Query("SELECT * FROM layer_meta WHERE layer = :layer LIMIT 1")
     suspend fun getLayerMeta(layer: String): LayerMetaEntity?

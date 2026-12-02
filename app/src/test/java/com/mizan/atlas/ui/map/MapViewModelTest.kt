@@ -2,12 +2,14 @@ package com.mizan.atlas.ui.map
 
 import androidx.lifecycle.SavedStateHandle
 import com.mizan.atlas.data.model.MapFeature
-import com.mizan.atlas.data.repository.EarthquakeRepository
+import com.mizan.atlas.data.repository.LayerMetaSnapshot
+import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -38,8 +40,8 @@ class MapViewModelTest {
     }
 
     @Test
-    fun loadsFeaturesSelectsAndTogglesLayer() = runTest(dispatcher) {
-        val sample = MapFeature(
+    fun togglesMultipleLayersAndPreservesCamera() = runTest(dispatcher) {
+        val eq = MapFeature(
             id = "usgs:1",
             layer = "earthquakes",
             title = "M 5.0 - Fiji",
@@ -55,40 +57,65 @@ class MapViewModelTest {
             place = "Fiji",
             tsunami = false,
         )
-        val repo = FakeEarthquakeRepository(initial = listOf(sample))
+        val fire = MapFeature(
+            id = "firms:1",
+            layer = "wildfires",
+            title = "Active fire (42.5 MW)",
+            severity = 3,
+            timeIso = "2026-12-01T18:30:00Z",
+            timeEpochMs = 2_000L,
+            source = "NASA FIRMS",
+            url = null,
+            lon = -118.2,
+            lat = 34.0,
+            depthKm = null,
+            magnitude = null,
+            place = null,
+            tsunami = false,
+        )
+        val repo = FakeLayerRepository(initial = listOf(eq, fire))
         val vm = MapViewModel(repo, SavedStateHandle())
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
+        assertEquals(setOf(MapLayer.EARTHQUAKES), vm.uiState.value.enabledLayers)
+        assertEquals(1, vm.uiState.value.features.size)
+
+        vm.toggleLayer(MapLayer.WILDFIRES)
+        advanceUntilIdle()
+        assertEquals(setOf(MapLayer.EARTHQUAKES, MapLayer.WILDFIRES), vm.uiState.value.enabledLayers)
+        assertEquals(2, vm.uiState.value.features.size)
+        assertTrue(repo.refreshedLayers.contains("wildfires"))
+
         vm.onCameraIdle(35.6, 139.7, 7.2, 15.0, 10.0)
         advanceUntilIdle()
         assertEquals(35.6, vm.uiState.value.cameraState.lat, 0.001)
-        assertEquals(7.2, vm.uiState.value.cameraState.zoom, 0.001)
-
-        assertTrue(vm.uiState.value.earthquakesEnabled)
-        assertEquals(1, vm.uiState.value.features.size)
 
         vm.selectFeature("usgs:1")
         advanceUntilIdle()
         assertEquals("usgs:1", vm.uiState.value.selectedFeature?.id)
         assertNotNull(vm.uiState.value.flyToTarget)
 
-        vm.consumeFlyTo()
+        vm.toggleLegend()
         advanceUntilIdle()
-        assertNull(vm.uiState.value.flyToTarget)
+        assertTrue(vm.uiState.value.isLegendExpanded)
 
-        vm.toggleEarthquakesLayer()
+        vm.setLayerSheetOpen(true)
         advanceUntilIdle()
-        assertFalse(vm.uiState.value.earthquakesEnabled)
-        assertTrue(vm.uiState.value.features.isEmpty())
+        assertTrue(vm.uiState.value.isLayerSheetOpen)
         assertNull(vm.uiState.value.selectedFeature)
+
+        vm.toggleLayer(MapLayer.EARTHQUAKES)
+        advanceUntilIdle()
+        assertFalse(MapLayer.EARTHQUAKES in vm.uiState.value.enabledLayers)
+        assertEquals(1, vm.uiState.value.features.size)
 
         collectJob.cancel()
     }
 
     @Test
     fun refreshFailureSurfacesErrorMessage() = runTest(dispatcher) {
-        val repo = FakeEarthquakeRepository(nextResult = RefreshResult.Failure("Timeout"))
+        val repo = FakeLayerRepository(nextResult = RefreshResult.Failure("Timeout"))
         val vm = MapViewModel(repo, SavedStateHandle())
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
@@ -99,15 +126,22 @@ class MapViewModelTest {
         collectJob.cancel()
     }
 
-    private class FakeEarthquakeRepository(
+    private class FakeLayerRepository(
         initial: List<MapFeature> = emptyList(),
         var nextResult: RefreshResult = RefreshResult.Success,
-    ) : EarthquakeRepository {
-        private val features = MutableStateFlow(initial)
-        private val updatedAt = MutableStateFlow<Long?>(1_700_000_000_000L)
+    ) : LayerRepository {
+        private val allFeatures = MutableStateFlow(initial)
+        private val meta = MutableStateFlow<Map<String, LayerMetaSnapshot>>(emptyMap())
+        val refreshedLayers = mutableListOf<String>()
 
-        override fun observeEarthquakes(): Flow<List<MapFeature>> = features
-        override fun observeUpdatedAtEpochMs(): Flow<Long?> = updatedAt
-        override suspend fun refresh(bbox: String?, force: Boolean): RefreshResult = nextResult
+        override fun observeFeatures(layers: Set<String>): Flow<List<MapFeature>> =
+            allFeatures.map { list -> list.filter { it.layer in layers } }
+
+        override fun observeAllLayerMeta(): Flow<Map<String, LayerMetaSnapshot>> = meta
+
+        override suspend fun refreshLayer(layer: String, bbox: String?, force: Boolean): RefreshResult {
+            refreshedLayers.add(layer)
+            return nextResult
+        }
     }
 }

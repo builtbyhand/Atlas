@@ -1,5 +1,10 @@
 package com.mizan.atlas.ui.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +20,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,11 +33,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +67,8 @@ import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.LocalIsDarkTheme
+import com.mizan.atlas.ui.theme.Motion
+import com.mizan.atlas.ui.theme.rememberReducedMotion
 
 @Composable
 fun MapScreen(
@@ -65,7 +78,10 @@ fun MapScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MapScreenContent(
         uiState = uiState,
-        onToggleEarthquakes = viewModel::toggleEarthquakesLayer,
+        onToggleLayer = viewModel::toggleLayer,
+        onOpenLayerSheet = { viewModel.setLayerSheetOpen(true) },
+        onCloseLayerSheet = { viewModel.setLayerSheetOpen(false) },
+        onToggleLegend = viewModel::toggleLegend,
         onRefresh = { viewModel.refresh(force = true) },
         onSelectFeature = viewModel::selectFeature,
         onClearSelection = viewModel::clearSelection,
@@ -79,7 +95,10 @@ fun MapScreen(
 @Composable
 fun MapScreenContent(
     uiState: MapUiState,
-    onToggleEarthquakes: () -> Unit,
+    onToggleLayer: (MapLayer) -> Unit,
+    onOpenLayerSheet: () -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
     onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
@@ -93,6 +112,7 @@ fun MapScreenContent(
     )
     var resetNorthToken by remember { mutableIntStateOf(0) }
     val darkTheme = LocalIsDarkTheme.current
+    val haptics = LocalHapticFeedback.current
 
     Row(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -109,28 +129,20 @@ fun MapScreenContent(
                 onFlyToConsumed = onFlyToConsumed,
             )
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .safeDrawingPadding()
-                    .padding(top = AtlasSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
-            ) {
-                LayerChipBar(
-                    earthquakesEnabled = uiState.earthquakesEnabled,
-                    featureCount = uiState.features.size,
-                    updatedAtEpochMs = uiState.updatedAtEpochMs,
-                    isRefreshing = uiState.isRefreshing,
-                    onToggleEarthquakes = onToggleEarthquakes,
-                    onRefresh = onRefresh,
-                )
-
-                val error = uiState.errorMessage
-                if (error != null) {
-                    MapErrorBanner(error = error, onRefresh = onRefresh)
-                }
-            }
+            MapTopOverlay(
+                uiState = uiState,
+                onToggleLayer = { layer ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleLayer(layer)
+                },
+                onOpenLayerSheet = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenLayerSheet()
+                },
+                onToggleLegend = onToggleLegend,
+                onRefresh = onRefresh,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
 
             SmallFloatingActionButton(
                 onClick = { resetNorthToken++ },
@@ -147,13 +159,197 @@ fun MapScreenContent(
             }
         }
 
-        if (useSidePane && uiState.selectedFeature != null) {
-            MapSideDetailPane(feature = uiState.selectedFeature, onClose = onClearSelection)
+        if (useSidePane && (uiState.isLayerSheetOpen || uiState.selectedFeature != null)) {
+            MapSidePane(
+                uiState = uiState,
+                onToggleLayer = { layer ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleLayer(layer)
+                },
+                onCloseLayerSheet = onCloseLayerSheet,
+                onClearSelection = onClearSelection,
+            )
         }
     }
 
-    if (!useSidePane && uiState.selectedFeature != null) {
+    if (!useSidePane) {
+        MapCompactSheets(
+            uiState = uiState,
+            onToggleLayer = { layer ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleLayer(layer)
+            },
+            onCloseLayerSheet = onCloseLayerSheet,
+            onClearSelection = onClearSelection,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MapCompactSheets(
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    if (uiState.isLayerSheetOpen) {
+        val sheetState = rememberModalBottomSheetState()
+        ModalBottomSheet(
+            onDismissRequest = onCloseLayerSheet,
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            LayerSheetContent(
+                uiState = uiState,
+                onToggleLayer = onToggleLayer,
+                onClose = onCloseLayerSheet,
+            )
+        }
+    } else if (uiState.selectedFeature != null) {
         MapCompactDetailSheet(feature = uiState.selectedFeature, onClose = onClearSelection)
+    }
+}
+
+@Composable
+private fun MapTopOverlay(
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onOpenLayerSheet: () -> Unit,
+    onToggleLegend: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reducedMotion = rememberReducedMotion()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .safeDrawingPadding()
+            .padding(top = AtlasSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+    ) {
+        LayerChipBar(
+            uiState = uiState,
+            onToggleLayer = onToggleLayer,
+            onOpenLayerSheet = onOpenLayerSheet,
+            onToggleLegend = onToggleLegend,
+            onRefresh = onRefresh,
+        )
+
+        AnimatedVisibility(
+            visible = uiState.isLegendExpanded,
+            enter = fadeIn(Motion.standardSpec(reducedMotion)) +
+                expandVertically(Motion.standardSpec(reducedMotion)),
+            exit = fadeOut(Motion.fastSpec(reducedMotion)) +
+                shrinkVertically(Motion.fastSpec(reducedMotion)),
+        ) {
+            SeverityLegendCard(modifier = Modifier.padding(horizontal = AtlasSpacing.md))
+        }
+
+        val error = uiState.errorMessage
+        if (error != null) {
+            MapErrorBanner(error = error, onRefresh = onRefresh)
+        }
+    }
+}
+
+@Composable
+private fun MapSidePane(
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = AtlasSpacing.paneTonalElevation,
+        modifier = Modifier
+            .width(AtlasSpacing.sidePaneWidth)
+            .fillMaxHeight(),
+    ) {
+        if (uiState.isLayerSheetOpen) {
+            LayerSheetContent(
+                uiState = uiState,
+                onToggleLayer = onToggleLayer,
+                onClose = onCloseLayerSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.selectedFeature != null) {
+            FeatureDetailContent(
+                feature = uiState.selectedFeature,
+                onClose = onClearSelection,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LayerSheetContent(
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(AtlasSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = stringResource(R.string.map_layers_button), style = MaterialTheme.typography.headlineSmall)
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose, modifier = Modifier.size(AtlasSpacing.minTouchTarget)) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                )
+            }
+        }
+
+        MapLayer.entries.forEach { layer ->
+            val enabled = layer in uiState.enabledLayers
+            val meta = uiState.layerMeta[layer.id]
+            val supporting = if (enabled && meta != null) {
+                "${meta.count} · ${localizedFreshnessLabel(meta.updatedAtEpochMs)}"
+            } else {
+                stringResource(R.string.map_not_synced)
+            }
+            ListItem(
+                headlineContent = { Text(text = stringResource(layer.labelRes)) },
+                supportingContent = { Text(text = supporting) },
+                trailingContent = {
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { onToggleLayer(layer) },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeverityLegendCard(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = AtlasSpacing.paneTonalElevation,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (level in 0..4) {
+                SeverityBadge(severity = level)
+            }
+        }
     }
 }
 
@@ -181,23 +377,6 @@ private fun MapErrorBanner(error: String, onRefresh: () -> Unit) {
     }
 }
 
-@Composable
-private fun MapSideDetailPane(feature: MapFeature, onClose: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = AtlasSpacing.paneTonalElevation,
-        modifier = Modifier
-            .width(AtlasSpacing.sidePaneWidth)
-            .fillMaxHeight(),
-    ) {
-        EarthquakeDetailContent(
-            feature = feature,
-            onClose = onClose,
-            modifier = Modifier.safeDrawingPadding(),
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MapCompactDetailSheet(feature: MapFeature, onClose: () -> Unit) {
@@ -207,7 +386,7 @@ private fun MapCompactDetailSheet(feature: MapFeature, onClose: () -> Unit) {
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        EarthquakeDetailContent(
+        FeatureDetailContent(
             feature = feature,
             onClose = onClose,
         )
@@ -216,33 +395,56 @@ private fun MapCompactDetailSheet(feature: MapFeature, onClose: () -> Unit) {
 
 @Composable
 private fun LayerChipBar(
-    earthquakesEnabled: Boolean,
-    featureCount: Int,
-    updatedAtEpochMs: Long?,
-    isRefreshing: Boolean,
-    onToggleEarthquakes: () -> Unit,
+    uiState: MapUiState,
+    onToggleLayer: (MapLayer) -> Unit,
+    onOpenLayerSheet: () -> Unit,
+    onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = AtlasSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
     ) {
-        item(key = "earthquakes") {
-            val label = if (earthquakesEnabled && featureCount > 0) {
-                "${stringResource(R.string.layer_earthquakes)} ($featureCount)"
+        item(key = "layers-sheet") {
+            FilterChip(
+                selected = uiState.isLayerSheetOpen,
+                onClick = onOpenLayerSheet,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Layers,
+                        contentDescription = null,
+                        modifier = Modifier.size(AtlasSpacing.iconSmall),
+                    )
+                },
+                label = { Text(text = stringResource(R.string.map_layers_button)) },
+            )
+        }
+        items(items = MapLayer.entries, key = { it.id }) { layer ->
+            val enabled = layer in uiState.enabledLayers
+            val count = uiState.layerMeta[layer.id]?.count ?: 0
+            val label = if (enabled && count > 0) {
+                "${stringResource(layer.labelRes)} ($count)"
             } else {
-                stringResource(R.string.layer_earthquakes)
+                stringResource(layer.labelRes)
             }
             FilterChip(
-                selected = earthquakesEnabled,
-                onClick = onToggleEarthquakes,
+                selected = enabled,
+                onClick = { onToggleLayer(layer) },
                 label = { Text(text = label) },
             )
         }
+        item(key = "legend") {
+            FilterChip(
+                selected = uiState.isLegendExpanded,
+                onClick = onToggleLegend,
+                label = { Text(text = stringResource(R.string.map_legend_title)) },
+            )
+        }
         item(key = "freshness") {
+            val updatedAt = uiState.latestUpdatedAtEpochMs
             val freshnessText = when {
-                isRefreshing -> stringResource(R.string.map_refreshing)
-                updatedAtEpochMs != null -> localizedFreshnessLabel(updatedAtEpochMs)
+                uiState.isRefreshing -> stringResource(R.string.map_refreshing)
+                updatedAt != null -> localizedFreshnessLabel(updatedAt)
                 else -> stringResource(R.string.map_not_synced)
             }
             FilterChip(
@@ -262,7 +464,7 @@ private fun LayerChipBar(
 }
 
 @Composable
-fun EarthquakeDetailContent(
+fun FeatureDetailContent(
     feature: MapFeature,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -293,14 +495,19 @@ fun EarthquakeDetailContent(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-        DetailRow(
-            label = stringResource(R.string.detail_magnitude),
-            value = feature.magnitude?.let { stringResource(R.string.detail_magnitude_format, it) } ?: unknown,
-        )
-        DetailRow(
-            label = stringResource(R.string.detail_depth),
-            value = feature.depthKm?.let { stringResource(R.string.detail_depth_format, it) } ?: unknown,
-        )
+        DetailRow(label = stringResource(R.string.detail_layer), value = feature.layer)
+        if (feature.magnitude != null) {
+            DetailRow(
+                label = stringResource(R.string.detail_magnitude),
+                value = stringResource(R.string.detail_magnitude_format, feature.magnitude),
+            )
+        }
+        if (feature.depthKm != null) {
+            DetailRow(
+                label = stringResource(R.string.detail_depth),
+                value = stringResource(R.string.detail_depth_format, feature.depthKm),
+            )
+        }
         DetailRow(
             label = stringResource(R.string.detail_coordinates),
             value = stringResource(R.string.detail_coordinates_format, feature.lat, feature.lon),
@@ -410,8 +617,11 @@ private val previewFeature = MapFeature(
 private fun MapCompactDarkPreview() {
     AtlasTheme(darkTheme = true) {
         MapScreenContent(
-            uiState = MapUiState(features = listOf(previewFeature), updatedAtEpochMs = System.currentTimeMillis()),
-            onToggleEarthquakes = {},
+            uiState = MapUiState(features = listOf(previewFeature)),
+            onToggleLayer = {},
+            onOpenLayerSheet = {},
+            onCloseLayerSheet = {},
+            onToggleLegend = {},
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},
@@ -427,7 +637,10 @@ private fun MapMediumLightPreview() {
     AtlasTheme(darkTheme = false) {
         MapScreenContent(
             uiState = MapUiState(features = listOf(previewFeature), selectedFeature = previewFeature),
-            onToggleEarthquakes = {},
+            onToggleLayer = {},
+            onOpenLayerSheet = {},
+            onCloseLayerSheet = {},
+            onToggleLegend = {},
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},
@@ -443,7 +656,10 @@ private fun MapExpandedDarkPreview() {
     AtlasTheme(darkTheme = true) {
         MapScreenContent(
             uiState = MapUiState(features = listOf(previewFeature), selectedFeature = previewFeature),
-            onToggleEarthquakes = {},
+            onToggleLayer = {},
+            onOpenLayerSheet = {},
+            onCloseLayerSheet = {},
+            onToggleLegend = {},
             onRefresh = {},
             onSelectFeature = {},
             onClearSelection = {},

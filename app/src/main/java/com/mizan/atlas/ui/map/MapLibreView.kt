@@ -236,10 +236,31 @@ private fun MapLibreSourceEffects(
     reducedMotion: Boolean,
 ) {
     val pulseProgress = remember { Animatable(0f) }
+    val layerFade = remember { Animatable(1f) }
 
-    LaunchedEffect(loadedStyle, features) {
+    LaunchedEffect(loadedStyle, features, reducedMotion) {
         val style = loadedStyle ?: return@LaunchedEffect
         style.getSourceAs<GeoJsonSource>(SOURCE_EARTHQUAKES)?.setGeoJson(toFeatureCollection(features))
+        val unclustered = style.getLayerAs<CircleLayer>(LAYER_UNCLUSTERED) ?: return@LaunchedEffect
+        if (reducedMotion) {
+            layerFade.snapTo(1f)
+            unclustered.setProperties(PropertyFactory.circleOpacity(1f))
+        } else {
+            layerFade.snapTo(0f)
+            val fadeJob = launch {
+                snapshotFlow { layerFade.value }.collectLatest { alpha ->
+                    unclustered.setProperties(
+                        PropertyFactory.circleOpacity(alpha),
+                        PropertyFactory.circleStrokeOpacity(alpha),
+                    )
+                }
+            }
+            layerFade.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = Motion.STANDARD_MS, easing = Motion.standardEasing),
+            )
+            fadeJob.cancel()
+        }
     }
 
     LaunchedEffect(loadedStyle, selectedFeature, reducedMotion) {

@@ -8,14 +8,16 @@ import com.mizan.atlas.data.remote.AtlasApiClient
 import com.mizan.atlas.data.remote.FetchLayerResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class LayerSnapshot(
-    val features: List<MapFeature>,
-    val updatedAtEpochMs: Long?,
+data class LayerMetaSnapshot(
+    val layer: String,
+    val updatedAtEpochMs: Long,
+    val count: Int,
 )
 
 sealed interface RefreshResult {
@@ -23,39 +25,51 @@ sealed interface RefreshResult {
     data class Failure(val message: String) : RefreshResult
 }
 
-interface EarthquakeRepository {
-    fun observeEarthquakes(): Flow<List<MapFeature>>
-    fun observeUpdatedAtEpochMs(): Flow<Long?>
-    suspend fun refresh(bbox: String? = null, force: Boolean = false): RefreshResult
+interface LayerRepository {
+    fun observeFeatures(layers: Set<String>): Flow<List<MapFeature>>
+    fun observeAllLayerMeta(): Flow<Map<String, LayerMetaSnapshot>>
+    suspend fun refreshLayer(layer: String, bbox: String? = null, force: Boolean = false): RefreshResult
 }
 
 @Singleton
-class DefaultEarthquakeRepository @Inject constructor(
+class DefaultLayerRepository @Inject constructor(
     private val dao: AtlasDao,
     private val apiClient: AtlasApiClient,
-) : EarthquakeRepository {
+) : LayerRepository {
 
-    override fun observeEarthquakes(): Flow<List<MapFeature>> =
-        dao.observeFeatures(LAYER_ID).map { entities ->
-            entities.map { it.toDomain() }
+    override fun observeFeatures(layers: Set<String>): Flow<List<MapFeature>> =
+        if (layers.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            dao.observeFeaturesForLayers(layers.toList()).map { entities ->
+                entities.map { it.toDomain() }
+            }
         }
 
-    override fun observeUpdatedAtEpochMs(): Flow<Long?> =
-        dao.observeLayerMeta(LAYER_ID).map { it?.updatedAtEpochMs }
+    override fun observeAllLayerMeta(): Flow<Map<String, LayerMetaSnapshot>> =
+        dao.observeAllLayerMeta().map { list ->
+            list.associate { entity ->
+                entity.layer to LayerMetaSnapshot(
+                    layer = entity.layer,
+                    updatedAtEpochMs = entity.updatedAtEpochMs,
+                    count = entity.count,
+                )
+            }
+        }
 
-    override suspend fun refresh(bbox: String?, force: Boolean): RefreshResult =
+    override suspend fun refreshLayer(layer: String, bbox: String?, force: Boolean): RefreshResult =
         withContext(Dispatchers.IO) {
-            val currentMeta = dao.getLayerMeta(LAYER_ID)
+            val currentMeta = dao.getLayerMeta(layer)
             val etag = if (force) null else currentMeta?.etag
-            when (val result = apiClient.fetchLayer(layer = LAYER_ID, etag = etag, bbox = bbox)) {
+            when (val result = apiClient.fetchLayer(layer = layer, etag = etag, bbox = bbox)) {
                 is FetchLayerResult.Updated -> {
                     val now = System.currentTimeMillis()
                     val entities = result.features.map(LayerFeatureEntity::fromDomain)
                     dao.replaceLayerSnapshot(
-                        layer = LAYER_ID,
+                        layer = layer,
                         features = entities,
                         meta = LayerMetaEntity(
-                            layer = LAYER_ID,
+                            layer = layer,
                             updatedAtEpochMs = now,
                             etag = result.etag,
                             count = entities.size,
@@ -74,8 +88,4 @@ class DefaultEarthquakeRepository @Inject constructor(
                 is FetchLayerResult.Error -> RefreshResult.Failure(result.message)
             }
         }
-
-    private companion object {
-        const val LAYER_ID = "earthquakes"
-    }
 }

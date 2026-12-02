@@ -1,9 +1,12 @@
+import { normalizeGdacsRss } from "./disasters";
 import {
   type AtlasFeatureCollection,
   type LayerId,
   MAX_FEATURES_PER_RESPONSE,
   normalizeUsgsEarthquakes,
 } from "./earthquakes";
+import { normalizeNwsAlerts } from "./weatherAlerts";
+import { normalizeFirmsCsv } from "./wildfires";
 
 export type { LayerId, AtlasFeature, AtlasFeatureCollection } from "./earthquakes";
 
@@ -29,18 +32,21 @@ export interface StoredLayerRecord {
 
 export interface Env {
   ATLAS_KV?: KVNamespace;
+  NASA_FIRMS_MAP_KEY?: string;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
+const GDACS_RSS_URL = "https://www.gdacs.org/xml/rss.xml";
+const NWS_ACTIVE_URL = "https://api.weather.gov/alerts/active?status=actual";
 const USER_AGENT = "AtlasGlobalMonitor/1.0 (https://github.com/mizan989/Atlas)";
 
 const DEFAULT_LAYERS: Array<{ id: LayerId; ttlSeconds: number }> = [
-  { id: "earthquakes", ttlSeconds: 300 },
-  { id: "wildfires", ttlSeconds: 900 },
-  { id: "disasters", ttlSeconds: 900 },
-  { id: "weather_alerts", ttlSeconds: 300 },
-  { id: "conflict", ttlSeconds: 3600 },
-  { id: "outages", ttlSeconds: 900 },
+  { id: "earthquakes", ttlSeconds: 900 },
+  { id: "wildfires", ttlSeconds: 1800 },
+  { id: "disasters", ttlSeconds: 1800 },
+  { id: "weather_alerts", ttlSeconds: 900 },
+  { id: "conflict", ttlSeconds: 21600 },
+  { id: "outages", ttlSeconds: 1800 },
 ];
 
 const VALID_LAYERS = new Set<string>(DEFAULT_LAYERS.map((l) => l.id));
@@ -113,7 +119,7 @@ async function readStoredLayer(layer: LayerId, env: Env): Promise<StoredLayerRec
         etag: typeof parsed.etag === "string" ? parsed.etag : "",
         updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
         count: typeof parsed.count === "number" ? parsed.count : parsed.collection.features.length,
-        ttlSeconds: typeof parsed.ttlSeconds === "number" ? parsed.ttlSeconds : 300,
+        ttlSeconds: typeof parsed.ttlSeconds === "number" ? parsed.ttlSeconds : 900,
         collection: parsed.collection,
       };
     }
@@ -154,29 +160,37 @@ async function getLayerCollection(layer: LayerId, env: Env): Promise<AtlasFeatur
   );
 }
 
-export async function pollEarthquakesToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+async function pollLayerToKv(
+  layer: LayerId,
+  url: string,
+  ttlSeconds: number,
+  acceptHeader: string,
+  parseBody: (text: string) => AtlasFeatureCollection,
+  env: Env,
+  fetcher: typeof fetch
+): Promise<void> {
   try {
-    const existing = await readStoredLayer("earthquakes", env);
+    const existing = await readStoredLayer(layer, env);
     const prevEtag = existing?.etag || null;
     const headers: Record<string, string> = {
       "user-agent": USER_AGENT,
-      accept: "application/geo+json, application/json",
+      accept: acceptHeader,
     };
     if (prevEtag) {
       headers["if-none-match"] = prevEtag;
     }
 
-    const response = await fetcher(USGS_ALL_DAY_URL, { headers });
+    const response = await fetcher(url, { headers });
     if (response.status === 304) {
       return;
     }
     if (!response.ok) {
-      console.error(`[cron:earthquakes] upstream HTTP ${response.status} ${response.statusText}`);
+      console.error(`[cron:${layer}] upstream HTTP ${response.status} ${response.statusText}`);
       return;
     }
 
-    const raw = await response.json();
-    const normalized = normalizeUsgsEarthquakes(raw);
+    const bodyText = await response.text();
+    const normalized = parseBody(bodyText);
     const nextEtag = response.headers.get("etag") ?? computeWeakEtag(JSON.stringify(normalized));
 
     if (env.ATLAS_KV && nextEtag !== prevEtag) {
@@ -184,14 +198,68 @@ export async function pollEarthquakesToKv(env: Env, fetcher: typeof fetch = fetc
         etag: nextEtag,
         updatedAt: new Date().toISOString(),
         count: normalized.features.length,
-        ttlSeconds: 300,
+        ttlSeconds,
         collection: normalized,
       };
-      await env.ATLAS_KV.put("layer:earthquakes", JSON.stringify(record));
+      await env.ATLAS_KV.put(`layer:${layer}`, JSON.stringify(record));
     }
   } catch (error) {
-    console.error("[cron:earthquakes] poll failed", error);
+    console.error(`[cron:${layer}] poll failed`, error);
   }
+}
+
+export async function pollEarthquakesToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  await pollLayerToKv(
+    "earthquakes",
+    USGS_ALL_DAY_URL,
+    900,
+    "application/geo+json, application/json",
+    (text) => normalizeUsgsEarthquakes(JSON.parse(text)),
+    env,
+    fetcher
+  );
+}
+
+export async function pollDisastersToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  await pollLayerToKv(
+    "disasters",
+    GDACS_RSS_URL,
+    1800,
+    "application/rss+xml, application/xml, text/xml",
+    (text) => normalizeGdacsRss(text),
+    env,
+    fetcher
+  );
+}
+
+export async function pollWeatherAlertsToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  await pollLayerToKv(
+    "weather_alerts",
+    NWS_ACTIVE_URL,
+    900,
+    "application/geo+json",
+    (text) => normalizeNwsAlerts(JSON.parse(text)),
+    env,
+    fetcher
+  );
+}
+
+export async function pollWildfiresToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  const key = env.NASA_FIRMS_MAP_KEY?.trim();
+  if (!key) {
+    console.warn("[cron:wildfires] NASA_FIRMS_MAP_KEY not configured; skipping poll");
+    return;
+  }
+  const firmsUrl = `https://firms.modaps.eosdis.nasa.gov/api/area/csv/${key}/VIIRS_SNPP_NRT/world/1`;
+  await pollLayerToKv(
+    "wildfires",
+    firmsUrl,
+    1800,
+    "text/csv",
+    (text) => normalizeFirmsCsv(text),
+    env,
+    fetcher
+  );
 }
 
 export default {
@@ -248,7 +316,15 @@ export default {
     );
   },
 
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(pollEarthquakesToKv(env));
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const minute = new Date(controller.scheduledTime).getUTCMinutes();
+    const tasks: Array<Promise<void>> = [
+      pollEarthquakesToKv(env),
+      pollWeatherAlertsToKv(env),
+    ];
+    if (minute === 0 || minute === 30) {
+      tasks.push(pollDisastersToKv(env), pollWildfiresToKv(env));
+    }
+    ctx.waitUntil(Promise.all(tasks));
   },
 } satisfies ExportedHandler<Env>;

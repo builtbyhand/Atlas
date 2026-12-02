@@ -8,12 +8,18 @@
     <string name="state_retry">Retry</string>
     <string name="state_offline_prefix">Offline</string>
     <string name="layer_earthquakes">Earthquakes</string>
+    <string name="layer_wildfires">Wildfires</string>
+    <string name="layer_disasters">Disasters</string>
+    <string name="layer_weather_alerts">Weather alerts</string>
+    <string name="map_layers_button">Layers</string>
+    <string name="map_legend_title">Legend</string>
     <string name="map_refreshing">Refreshing…</string>
     <string name="map_not_synced">Not synced</string>
     <string name="map_reset_north">Reset north</string>
-    <string name="map_open_source">Open USGS event</string>
+    <string name="map_open_source">Open source event</string>
     <string name="action_close">Close</string>
 
+    <string name="detail_layer">Layer</string>
     <string name="detail_magnitude">Magnitude</string>
     <string name="detail_depth">Depth</string>
     <string name="detail_coordinates">Coordinates</string>

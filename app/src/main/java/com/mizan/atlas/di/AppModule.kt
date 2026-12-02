@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.mizan.atlas.data.local.AtlasDao
 import com.mizan.atlas.data.local.AtlasDatabase
-import com.mizan.atlas.data.repository.DefaultEarthquakeRepository
-import com.mizan.atlas.data.repository.EarthquakeRepository
+import com.mizan.atlas.data.repository.DefaultLayerRepository
+import com.mizan.atlas.data.repository.LayerRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -64,7 +64,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindEarthquakeRepository(
-        impl: DefaultEarthquakeRepository,
-    ): EarthquakeRepository
+    abstract fun bindLayerRepository(
+        impl: DefaultLayerRepository,
+    ): LayerRepository
 }

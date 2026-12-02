@@ -1,20 +1,36 @@
 package com.mizan.atlas.ui.map
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mizan.atlas.R
 import com.mizan.atlas.data.model.MapFeature
-import com.mizan.atlas.data.repository.EarthquakeRepository
+import com.mizan.atlas.data.repository.LayerMetaSnapshot
+import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
+    EARTHQUAKES("earthquakes", R.string.layer_earthquakes),
+    WILDFIRES("wildfires", R.string.layer_wildfires),
+    DISASTERS("disasters", R.string.layer_disasters),
+    WEATHER_ALERTS("weather_alerts", R.string.layer_weather_alerts),
+}
 
 data class CameraState(
     val lat: Double = 20.0,
@@ -32,48 +48,70 @@ data class CameraFlyTarget(
 )
 
 data class MapUiState(
-    val earthquakesEnabled: Boolean = true,
+    val enabledLayers: Set<MapLayer> = setOf(MapLayer.EARTHQUAKES),
     val features: List<MapFeature> = emptyList(),
+    val layerMeta: Map<String, LayerMetaSnapshot> = emptyMap(),
     val selectedFeature: MapFeature? = null,
-    val updatedAtEpochMs: Long? = null,
+    val isLayerSheetOpen: Boolean = false,
+    val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val flyToTarget: CameraFlyTarget? = null,
     val cameraState: CameraState = CameraState(),
-)
+) {
+    val latestUpdatedAtEpochMs: Long?
+        get() = enabledLayers
+            .mapNotNull { layerMeta[it.id]?.updatedAtEpochMs }
+            .maxOrNull()
+}
 
 private data class MapControlState(
-    val earthquakesEnabled: Boolean = true,
+    val enabledLayers: Set<MapLayer> = setOf(MapLayer.EARTHQUAKES),
     val selectedFeature: MapFeature? = null,
+    val isLayerSheetOpen: Boolean = false,
+    val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val flyToTarget: CameraFlyTarget? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MapViewModel @Inject constructor(
-    private val repository: EarthquakeRepository,
+    private val repository: LayerRepository,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(MapControlState())
     private val cameraFlow = MutableStateFlow(readSavedCamera())
 
+    private val featuresFlow = controls
+        .map { state -> state.enabledLayers.map { it.id }.toSet() }
+        .distinctUntilChanged()
+        .flatMapLatest { activeIds -> repository.observeFeatures(activeIds) }
+
     val uiState: StateFlow<MapUiState> = combine(
-        repository.observeEarthquakes(),
-        repository.observeUpdatedAtEpochMs(),
+        featuresFlow,
+        repository.observeAllLayerMeta(),
         controls,
         cameraFlow,
-    ) { features, updatedAt, control, camera ->
-        val visibleFeatures = if (control.earthquakesEnabled) features else emptyList()
+    ) { features, meta, control, camera ->
+        val activeIds = control.enabledLayers.map { it.id }.toSet()
+        val visibleFeatures = features.filter { it.layer in activeIds }
         val selected = control.selectedFeature?.let { current ->
-            visibleFeatures.firstOrNull { it.id == current.id } ?: current
+            if (current.layer in activeIds) {
+                visibleFeatures.firstOrNull { it.id == current.id } ?: current
+            } else {
+                null
+            }
         }
         MapUiState(
-            earthquakesEnabled = control.earthquakesEnabled,
+            enabledLayers = control.enabledLayers,
             features = visibleFeatures,
-            selectedFeature = if (control.earthquakesEnabled) selected else null,
-            updatedAtEpochMs = updatedAt,
+            layerMeta = meta,
+            selectedFeature = selected,
+            isLayerSheetOpen = control.isLayerSheetOpen,
+            isLegendExpanded = control.isLegendExpanded,
             isRefreshing = control.isRefreshing,
             errorMessage = control.errorMessage,
             flyToTarget = control.flyToTarget,
@@ -89,18 +127,36 @@ class MapViewModel @Inject constructor(
         refresh()
     }
 
-    fun toggleEarthquakesLayer() {
-        val nextEnabled = !controls.value.earthquakesEnabled
+    fun toggleLayer(layer: MapLayer) {
+        val wasEnabled = layer in controls.value.enabledLayers
+        val nextLayers = if (wasEnabled) {
+            controls.value.enabledLayers - layer
+        } else {
+            controls.value.enabledLayers + layer
+        }
         controls.update {
             it.copy(
-                earthquakesEnabled = nextEnabled,
-                selectedFeature = if (nextEnabled) it.selectedFeature else null,
+                enabledLayers = nextLayers,
+                selectedFeature = it.selectedFeature?.takeIf { sel -> sel.layer != layer.id },
                 errorMessage = null,
             )
         }
-        if (nextEnabled) {
-            refresh()
+        if (!wasEnabled) {
+            refreshLayer(layer)
         }
+    }
+
+    fun setLayerSheetOpen(open: Boolean) {
+        controls.update {
+            it.copy(
+                isLayerSheetOpen = open,
+                selectedFeature = if (open) null else it.selectedFeature,
+            )
+        }
+    }
+
+    fun toggleLegend() {
+        controls.update { it.copy(isLegendExpanded = !it.isLegendExpanded) }
     }
 
     fun selectFeature(featureId: String) {
@@ -108,6 +164,7 @@ class MapViewModel @Inject constructor(
         controls.update {
             it.copy(
                 selectedFeature = feature,
+                isLayerSheetOpen = false,
                 flyToTarget = CameraFlyTarget(lon = feature.lon, lat = feature.lat),
             )
         }
@@ -128,18 +185,28 @@ class MapViewModel @Inject constructor(
     }
 
     fun refresh(force: Boolean = false) {
-        if (!controls.value.earthquakesEnabled || controls.value.isRefreshing) return
+        val active = controls.value.enabledLayers
+        if (active.isEmpty() || controls.value.isRefreshing) return
         controls.update { it.copy(isRefreshing = true, errorMessage = null) }
         viewModelScope.launch {
-            when (val result = repository.refresh(force = force)) {
-                is RefreshResult.Success -> {
-                    controls.update { it.copy(isRefreshing = false, errorMessage = null) }
-                }
-                is RefreshResult.Failure -> {
-                    controls.update {
-                        it.copy(isRefreshing = false, errorMessage = result.message)
-                    }
-                }
+            val results = active.map { layer ->
+                async { repository.refreshLayer(layer = layer.id, force = force) }
+            }.awaitAll()
+            val firstFailure = results.filterIsInstance<RefreshResult.Failure>().firstOrNull()
+            controls.update {
+                it.copy(
+                    isRefreshing = false,
+                    errorMessage = firstFailure?.message,
+                )
+            }
+        }
+    }
+
+    private fun refreshLayer(layer: MapLayer) {
+        viewModelScope.launch {
+            when (val result = repository.refreshLayer(layer = layer.id, force = false)) {
+                is RefreshResult.Success -> Unit
+                is RefreshResult.Failure -> controls.update { it.copy(errorMessage = result.message) }
             }
         }
     }
