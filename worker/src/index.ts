@@ -182,10 +182,13 @@ async function pollLayerToKv(
   acceptHeader: string,
   parseBody: (text: string) => AtlasFeatureCollection,
   env: Env,
-  fetcher: typeof fetch
+  fetcher: typeof fetch,
+  preloadedExisting?: StoredLayerRecord | null,
 ): Promise<void> {
   try {
-    const existing = await readStoredLayer(layer, env);
+    const existing = preloadedExisting !== undefined
+      ? preloadedExisting
+      : await readStoredLayer(layer, env);
     const prevEtag = existing?.etag || null;
     const headers: Record<string, string> = {
       "user-agent": USER_AGENT,
@@ -297,7 +300,8 @@ export async function pollWildfiresToKv(
       return mergeRegionalWildfires(existingFeatures, regional.features, regionSlot.id, now);
     },
     env,
-    fetcher
+    fetcher,
+    existing,
   );
 }
 

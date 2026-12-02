@@ -35,9 +35,23 @@ npm test
 # Local dev server
 npm run dev
 
-# First-time KV setup & deploy
+# 1. Authenticate Wrangler (once per machine)
 npx wrangler login
+
+# 2. Create the KV namespace and copy the returned id into worker/wrangler.toml
+#    by uncommenting [[kv_namespaces]] (binding = "ATLAS_KV", id = "...")
 npx wrangler kv namespace create ATLAS_KV
-# Paste the returned namespace id into worker/wrangler.toml under [[kv_namespaces]]
-npm run deploy
+
+# 3. Configure required Worker secrets (paste your NASA FIRMS MAP key when prompted)
+npx wrangler secret put NASA_FIRMS_MAP_KEY
+
+# 4. Deploy the Worker and register all 5 Cron Triggers
+npx wrangler deploy
+
+# 5. Read live request & cron logs (or inspect Workers & Pages -> atlas-api -> Logs in Cloudflare Dashboard)
+npx wrangler tail
+
+# 6. Verify deployed endpoints
+curl -i https://atlas-api.<your-subdomain>.workers.dev/v1/manifest
+curl -i https://atlas-api.<your-subdomain>.workers.dev/v1/news?limit=10
 ```
