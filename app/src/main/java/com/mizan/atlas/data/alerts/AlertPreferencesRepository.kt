@@ -20,7 +20,7 @@ interface AlertPreferencesRepository {
 
     suspend fun setBackgroundChecksEnabled(enabled: Boolean)
     suspend fun setLayerThreshold(layer: AlertLayer, threshold: Int)
-    suspend fun setQuietHours(enabled: Boolean, startHourUtc: Int, endHourUtc: Int)
+    suspend fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int)
     suspend fun recordNotifiedIds(newIds: Set<String>)
 }
 
@@ -38,8 +38,8 @@ class DataStoreAlertPreferencesRepository @Inject constructor(
             backgroundChecksEnabled = prefs[KEY_BG_ENABLED] ?: true,
             severityThresholds = thresholds,
             quietHoursEnabled = prefs[KEY_QUIET_ENABLED] ?: false,
-            quietStartHourUtc = (prefs[KEY_QUIET_START] ?: 22).coerceIn(0, 23),
-            quietEndHourUtc = (prefs[KEY_QUIET_END] ?: 7).coerceIn(0, 23),
+            quietStartHourLocal = (prefs[KEY_QUIET_START_LOCAL] ?: 22).coerceIn(0, 23),
+            quietEndHourLocal = (prefs[KEY_QUIET_END_LOCAL] ?: 7).coerceIn(0, 23),
         )
     }
 
@@ -60,11 +60,11 @@ class DataStoreAlertPreferencesRepository @Inject constructor(
         }
     }
 
-    override suspend fun setQuietHours(enabled: Boolean, startHourUtc: Int, endHourUtc: Int) {
+    override suspend fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int) {
         context.alertsDataStore.edit { prefs ->
             prefs[KEY_QUIET_ENABLED] = enabled
-            prefs[KEY_QUIET_START] = ((startHourUtc % 24) + 24) % 24
-            prefs[KEY_QUIET_END] = ((endHourUtc % 24) + 24) % 24
+            prefs[KEY_QUIET_START_LOCAL] = ((startHourLocal % 24) + 24) % 24
+            prefs[KEY_QUIET_END_LOCAL] = ((endHourLocal % 24) + 24) % 24
         }
     }
 
@@ -82,8 +82,8 @@ class DataStoreAlertPreferencesRepository @Inject constructor(
     private companion object {
         val KEY_BG_ENABLED = booleanPreferencesKey("bg_checks_enabled")
         val KEY_QUIET_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
-        val KEY_QUIET_START = intPreferencesKey("quiet_start_utc")
-        val KEY_QUIET_END = intPreferencesKey("quiet_end_utc")
+        val KEY_QUIET_START_LOCAL = intPreferencesKey("quiet_start_local")
+        val KEY_QUIET_END_LOCAL = intPreferencesKey("quiet_end_local")
         val KEY_NOTIFIED_IDS = stringSetPreferencesKey("notified_event_ids")
         const val MAX_STORED_NOTIFIED_IDS = 500
     }

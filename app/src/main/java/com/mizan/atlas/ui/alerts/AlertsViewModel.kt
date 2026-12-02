@@ -49,9 +49,9 @@ class AlertsViewModel @Inject constructor(
         }
     }
 
-    fun setQuietHours(enabled: Boolean, startHourUtc: Int, endHourUtc: Int) {
+    fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int) {
         viewModelScope.launch {
-            preferencesRepository.setQuietHours(enabled, startHourUtc, endHourUtc)
+            preferencesRepository.setQuietHours(enabled, startHourLocal, endHourLocal)
         }
     }
 

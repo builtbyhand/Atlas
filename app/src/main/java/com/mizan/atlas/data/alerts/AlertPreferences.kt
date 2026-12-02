@@ -1,6 +1,8 @@
 package com.mizan.atlas.data.alerts
 
 import com.mizan.atlas.data.model.MapFeature
+import java.time.Instant
+import java.time.ZoneId
 
 enum class AlertLayer(val id: String) {
     EARTHQUAKES("earthquakes"),
@@ -19,8 +21,8 @@ data class AlertPreferences(
     val backgroundChecksEnabled: Boolean = true,
     val severityThresholds: Map<AlertLayer, Int> = defaultThresholds(),
     val quietHoursEnabled: Boolean = false,
-    val quietStartHourUtc: Int = 22,
-    val quietEndHourUtc: Int = 7,
+    val quietStartHourLocal: Int = 22,
+    val quietEndHourLocal: Int = 7,
 ) {
     fun thresholdFor(layer: AlertLayer): Int =
         severityThresholds[layer] ?: DEFAULT_THRESHOLD
@@ -36,11 +38,14 @@ data class AlertPreferences(
 }
 
 object AlertEvaluator {
-    fun isWithinQuietHours(prefs: AlertPreferences, utcHour: Int): Boolean {
+    fun localHourFor(epochMs: Long, zoneId: ZoneId = ZoneId.systemDefault()): Int =
+        Instant.ofEpochMilli(epochMs).atZone(zoneId).hour
+
+    fun isWithinQuietHours(prefs: AlertPreferences, localHour: Int): Boolean {
         if (!prefs.quietHoursEnabled) return false
-        val start = prefs.quietStartHourUtc.floorMod24()
-        val end = prefs.quietEndHourUtc.floorMod24()
-        val hour = utcHour.floorMod24()
+        val start = prefs.quietStartHourLocal.floorMod24()
+        val end = prefs.quietEndHourLocal.floorMod24()
+        val hour = localHour.floorMod24()
         return if (start == end) {
             false
         } else if (start < end) {
@@ -50,13 +55,32 @@ object AlertEvaluator {
         }
     }
 
+    fun isWithinQuietHours(
+        prefs: AlertPreferences,
+        epochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = isWithinQuietHours(prefs, localHourFor(epochMs, zoneId))
+
     fun filterTriggeredEvents(
         features: List<MapFeature>,
         prefs: AlertPreferences,
         notifiedIds: Set<String>,
-        utcHour: Int,
+        epochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): List<MapFeature> = filterTriggeredEvents(
+        features = features,
+        prefs = prefs,
+        notifiedIds = notifiedIds,
+        localHour = localHourFor(epochMs, zoneId),
+    )
+
+    fun filterTriggeredEvents(
+        features: List<MapFeature>,
+        prefs: AlertPreferences,
+        notifiedIds: Set<String>,
+        localHour: Int,
     ): List<MapFeature> {
-        if (!prefs.backgroundChecksEnabled || isWithinQuietHours(prefs, utcHour)) {
+        if (!prefs.backgroundChecksEnabled || isWithinQuietHours(prefs, localHour)) {
             return emptyList()
         }
         return features.filter { feature ->

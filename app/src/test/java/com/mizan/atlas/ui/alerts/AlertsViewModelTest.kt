@@ -51,15 +51,15 @@ class AlertsViewModelTest {
 
         vm.setBackgroundChecksEnabled(false)
         vm.setLayerThreshold(AlertLayer.EARTHQUAKES, 4)
-        vm.setQuietHours(enabled = true, startHourUtc = 21, endHourUtc = 6)
+        vm.setQuietHours(enabled = true, startHourLocal = 21, endHourLocal = 6)
         vm.clearHistory()
 
         val state = vm.uiState.value
         assertFalse(state.preferences.backgroundChecksEnabled)
         assertEquals(4, state.preferences.thresholdFor(AlertLayer.EARTHQUAKES))
         assertTrue(state.preferences.quietHoursEnabled)
-        assertEquals(21, state.preferences.quietStartHourUtc)
-        assertEquals(6, state.preferences.quietEndHourUtc)
+        assertEquals(21, state.preferences.quietStartHourLocal)
+        assertEquals(6, state.preferences.quietEndHourLocal)
         assertTrue(state.history.isEmpty())
         job.cancel()
     }
@@ -81,11 +81,11 @@ class AlertsViewModelTest {
             )
         }
 
-        override suspend fun setQuietHours(enabled: Boolean, startHourUtc: Int, endHourUtc: Int) {
+        override suspend fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int) {
             prefsFlow.value = prefsFlow.value.copy(
                 quietHoursEnabled = enabled,
-                quietStartHourUtc = startHourUtc,
-                quietEndHourUtc = endHourUtc,
+                quietStartHourLocal = startHourLocal,
+                quietEndHourLocal = endHourLocal,
             )
         }
 

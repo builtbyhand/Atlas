@@ -5,6 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class AlertEvaluatorTest {
 
@@ -12,8 +15,8 @@ class AlertEvaluatorTest {
     fun isWithinQuietHours_handlesOvernightAndSameDayRanges() {
         val overnight = AlertPreferences(
             quietHoursEnabled = true,
-            quietStartHourUtc = 22,
-            quietEndHourUtc = 7,
+            quietStartHourLocal = 22,
+            quietEndHourLocal = 7,
         )
         assertTrue(AlertEvaluator.isWithinQuietHours(overnight, 22))
         assertTrue(AlertEvaluator.isWithinQuietHours(overnight, 2))
@@ -22,49 +25,113 @@ class AlertEvaluatorTest {
 
         val sameDay = AlertPreferences(
             quietHoursEnabled = true,
-            quietStartHourUtc = 9,
-            quietEndHourUtc = 17,
+            quietStartHourLocal = 9,
+            quietEndHourLocal = 17,
         )
         assertTrue(AlertEvaluator.isWithinQuietHours(sameDay, 12))
         assertFalse(AlertEvaluator.isWithinQuietHours(sameDay, 20))
     }
 
     @Test
-    fun filterTriggeredEvents_respectsThresholdsDeduplicationAndQuietHours() {
+    fun isWithinQuietHours_respectsDeviceTimezoneAndOvernightWrap() {
+        val prefs = AlertPreferences(
+            quietHoursEnabled = true,
+            quietStartHourLocal = 22,
+            quietEndHourLocal = 6,
+        )
+        // 17:30 UTC == 23:00 Asia/Kolkata (+05:30) -> inside 22:00..06:00 local quiet hours
+        // 17:30 UTC == 12:30 America/New_York (-05:00) -> outside 22:00..06:00 local quiet hours
+        val instantMs = Instant.parse("2026-12-02T17:30:00Z").toEpochMilli()
+        assertTrue(
+            AlertEvaluator.isWithinQuietHours(
+                prefs = prefs,
+                epochMs = instantMs,
+                zoneId = ZoneId.of("Asia/Kolkata"),
+            ),
+        )
+        assertFalse(
+            AlertEvaluator.isWithinQuietHours(
+                prefs = prefs,
+                epochMs = instantMs,
+                zoneId = ZoneId.of("America/New_York"),
+            ),
+        )
+
+        // 01:00 UTC == 20:00 America/New_York (outside), 06:30 Asia/Kolkata (outside), 01:00 UTC (inside)
+        val earlyUtcMs = Instant.parse("2026-12-02T01:00:00Z").toEpochMilli()
+        assertTrue(
+            AlertEvaluator.isWithinQuietHours(
+                prefs = prefs,
+                epochMs = earlyUtcMs,
+                zoneId = ZoneOffset.UTC,
+            ),
+        )
+        assertFalse(
+            AlertEvaluator.isWithinQuietHours(
+                prefs = prefs,
+                epochMs = earlyUtcMs,
+                zoneId = ZoneId.of("America/New_York"),
+            ),
+        )
+    }
+
+    @Test
+    fun filterTriggeredEvents_filtersByPerLayerSeverityThresholds() {
         val prefs = AlertPreferences(
             backgroundChecksEnabled = true,
             severityThresholds = mapOf(
                 AlertLayer.EARTHQUAKES to 3,
                 AlertLayer.WILDFIRES to 4,
-                AlertLayer.DISASTERS to 3,
-                AlertLayer.WEATHER_ALERTS to 2,
+                AlertLayer.DISASTERS to 2,
+                AlertLayer.WEATHER_ALERTS to 3,
             ),
-            quietHoursEnabled = true,
-            quietStartHourUtc = 22,
-            quietEndHourUtc = 6,
+            quietHoursEnabled = false,
         )
         val features = listOf(
-            sampleFeature("eq:low", AlertLayer.EARTHQUAKES.id, severity = 2),
-            sampleFeature("eq:high", AlertLayer.EARTHQUAKES.id, severity = 3),
-            sampleFeature("eq:seen", AlertLayer.EARTHQUAKES.id, severity = 4),
-            sampleFeature("wf:med", AlertLayer.WILDFIRES.id, severity = 3),
+            sampleFeature("eq:s2", AlertLayer.EARTHQUAKES.id, severity = 2),
+            sampleFeature("eq:s3", AlertLayer.EARTHQUAKES.id, severity = 3),
+            sampleFeature("wf:s3", AlertLayer.WILDFIRES.id, severity = 3),
+            sampleFeature("wf:s4", AlertLayer.WILDFIRES.id, severity = 4),
+            sampleFeature("dis:s2", AlertLayer.DISASTERS.id, severity = 2),
+            sampleFeature("wx:s2", AlertLayer.WEATHER_ALERTS.id, severity = 2),
+            sampleFeature("wx:s4", AlertLayer.WEATHER_ALERTS.id, severity = 4),
+            sampleFeature("unknown:s4", "conflict", severity = 4),
         )
 
-        val quietResult = AlertEvaluator.filterTriggeredEvents(
+        val result = AlertEvaluator.filterTriggeredEvents(
             features = features,
             prefs = prefs,
-            notifiedIds = setOf("eq:seen"),
-            utcHour = 23,
+            notifiedIds = emptySet(),
+            localHour = 12,
         )
-        assertTrue(quietResult.isEmpty())
+        assertEquals(
+            listOf("eq:s3", "wf:s4", "dis:s2", "wx:s4"),
+            result.map { it.id },
+        )
+    }
 
-        val activeResult = AlertEvaluator.filterTriggeredEvents(
+    @Test
+    fun filterTriggeredEvents_deduplicatesAlreadyNotifiedEvents() {
+        val prefs = AlertPreferences(
+            backgroundChecksEnabled = true,
+            severityThresholds = mapOf(AlertLayer.EARTHQUAKES to 2),
+            quietHoursEnabled = false,
+        )
+        val features = listOf(
+            sampleFeature("eq:seen1", AlertLayer.EARTHQUAKES.id, severity = 4),
+            sampleFeature("eq:new1", AlertLayer.EARTHQUAKES.id, severity = 3),
+            sampleFeature("eq:seen2", AlertLayer.EARTHQUAKES.id, severity = 2),
+            sampleFeature("eq:new2", AlertLayer.EARTHQUAKES.id, severity = 4),
+        )
+
+        val result = AlertEvaluator.filterTriggeredEvents(
             features = features,
             prefs = prefs,
-            notifiedIds = setOf("eq:seen"),
-            utcHour = 12,
+            notifiedIds = setOf("eq:seen1", "eq:seen2"),
+            epochMs = Instant.parse("2026-12-02T12:00:00Z").toEpochMilli(),
+            zoneId = ZoneOffset.UTC,
         )
-        assertEquals(listOf("eq:high"), activeResult.map { it.id })
+        assertEquals(listOf("eq:new1", "eq:new2"), result.map { it.id })
     }
 
     private fun sampleFeature(id: String, layer: String, severity: Int): MapFeature = MapFeature(

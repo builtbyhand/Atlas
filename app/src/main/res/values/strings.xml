@@ -68,7 +68,7 @@
     <string name="alerts_check_now">Check now</string>
     <string name="alerts_thresholds_heading">Severity thresholds</string>
     <string name="alerts_threshold_value">Severity %1$d+</string>
-    <string name="alerts_quiet_hours_heading">Quiet hours (UTC)</string>
+    <string name="alerts_quiet_hours_heading">Quiet hours (local time)</string>
     <string name="alerts_quiet_hours_enabled">Mute notifications during quiet hours</string>
     <string name="alerts_quiet_start">Start: %1$02d:00</string>
     <string name="alerts_quiet_end">End: %1$02d:00</string>

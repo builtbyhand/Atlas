@@ -294,43 +294,43 @@ private fun QuietHoursCard(
                     onCheckedChange = {
                         onSetQuietHours(
                             it,
-                            preferences.quietStartHourUtc,
-                            preferences.quietEndHourUtc,
+                            preferences.quietStartHourLocal,
+                            preferences.quietEndHourLocal,
                         )
                     },
                 )
             }
             QuietHourStepperRow(
-                label = stringResource(R.string.alerts_quiet_start, preferences.quietStartHourUtc),
+                label = stringResource(R.string.alerts_quiet_start, preferences.quietStartHourLocal),
                 onMinus = {
                     onSetQuietHours(
                         preferences.quietHoursEnabled,
-                        preferences.quietStartHourUtc - 1,
-                        preferences.quietEndHourUtc,
+                        preferences.quietStartHourLocal - 1,
+                        preferences.quietEndHourLocal,
                     )
                 },
                 onPlus = {
                     onSetQuietHours(
                         preferences.quietHoursEnabled,
-                        preferences.quietStartHourUtc + 1,
-                        preferences.quietEndHourUtc,
+                        preferences.quietStartHourLocal + 1,
+                        preferences.quietEndHourLocal,
                     )
                 },
             )
             QuietHourStepperRow(
-                label = stringResource(R.string.alerts_quiet_end, preferences.quietEndHourUtc),
+                label = stringResource(R.string.alerts_quiet_end, preferences.quietEndHourLocal),
                 onMinus = {
                     onSetQuietHours(
                         preferences.quietHoursEnabled,
-                        preferences.quietStartHourUtc,
-                        preferences.quietEndHourUtc - 1,
+                        preferences.quietStartHourLocal,
+                        preferences.quietEndHourLocal - 1,
                     )
                 },
                 onPlus = {
                     onSetQuietHours(
                         preferences.quietHoursEnabled,
-                        preferences.quietStartHourUtc,
-                        preferences.quietEndHourUtc + 1,
+                        preferences.quietStartHourLocal,
+                        preferences.quietEndHourLocal + 1,
                     )
                 },
             )
@@ -430,8 +430,8 @@ private fun previewAlertsState(): AlertsUiState = AlertsUiState(
     preferences = AlertPreferences(
         backgroundChecksEnabled = true,
         quietHoursEnabled = true,
-        quietStartHourUtc = 22,
-        quietEndHourUtc = 6,
+        quietStartHourLocal = 22,
+        quietEndHourLocal = 6,
     ),
     history = listOf(
         AlertHistoryEntity(

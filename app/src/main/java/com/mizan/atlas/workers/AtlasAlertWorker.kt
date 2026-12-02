@@ -14,8 +14,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.first
-import java.time.Instant
-import java.time.ZoneOffset
+import java.time.ZoneId
 
 class AtlasAlertWorker(
     appContext: Context,
@@ -49,13 +48,13 @@ class AtlasAlertWorker(
         val allFeatures = layerRepo.observeFeatures(AlertLayer.entries.map { it.id }.toSet()).first()
         val notifiedIds = prefsRepo.notifiedEventIds.first()
         val nowMs = System.currentTimeMillis()
-        val utcHour = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).hour
 
         val triggered = AlertEvaluator.filterTriggeredEvents(
             features = allFeatures,
             prefs = prefs,
             notifiedIds = notifiedIds,
-            utcHour = utcHour,
+            epochMs = nowMs,
+            zoneId = ZoneId.systemDefault(),
         )
 
         if (triggered.isNotEmpty()) {
