@@ -1,5 +1,67 @@
 # Milestone Report
 
+## M3 Review Fixes (Commit `5004b35`)
+
+### What Was Fixed
+1. **Merged Wildfire Regional Polls (`worker/src/wildfires.ts`, `worker/src/index.ts`, `worker/test/news.test.ts`):**
+   - Added `mergeRegionalWildfires`, which tags incoming regional features with `meta.regionSlot`, preserves existing `layer:wildfires` features from the other 3 regions within a 24-hour window, deduplicates by `id`, sorts by severity/FRP descending, and caps at `5,000`.
+2. **48-Hour News Merge & Empty/Shrink Protection (`worker/src/news.ts`, `worker/src/index.ts`, `worker/test/news.test.ts`):**
+   - Added `mergeNewsWithWindow` (`NEWS_RETENTION_HOURS = 48`) so `pollNewsToKv` merges new articles with existing KV items, prunes items older than 48 hours, and preserves existing KV news without overwriting if all upstream fetches return 0 items.
+3. **Full Poll Path CPU Measurements & 5 Isolated Cron Triggers (`worker/wrangler.toml`, `worker/src/index.ts`, `worker/src/news.ts`):**
+   - Eliminated duplicate `JSON.stringify` in `pollLayerToKv` and `pollNewsToKv`, fast-pathed `canonicalizeUrl`, and set `DEFAULT_MAX_ITEMS_PER_FEED = 10` (`13` feeds * `10` + `50` GDELT).
+   - Because `earthquakes + weather_alerts` (`12.82 ms` CPU) and `disasters + news` (`20.20 ms` CPU) exceeded the `10 ms` Free-plan CPU cap when combined, split all 5 jobs into 5 separate Cron Triggers (`*/15 * * * *`, `5,20,35,50 * * * *`, `10,40 * * * *`, `25,55 * * * *`, `12,42 * * * *`).
+   - Measured full poll path CPU (`node` on esbuild bundle, 5-run average):
+     - Cron 1 (`earthquakes`): `wall = 3.10 ms`, `cpu = 4.29 ms`
+     - Cron 2 (`weather_alerts`): `wall = 7.52 ms`, `cpu = 8.26 ms`
+     - Cron 3 (`disasters`): `wall = 5.21 ms`, `cpu = 7.71 ms`
+     - Cron 4 (`news`, 10/feed): `wall = 5.96 ms`, `cpu = 8.33 ms`
+     - Cron 5 (`wildfires`, 1,000 rows): `wall = 3.49 ms`, `cpu = 6.15 ms`
+4. **Feed Region-Switch Race & Stale Cursor Fix (`FeedViewModel.kt`, `FeedViewModelTest.kt`):**
+   - Replaced the `if (isRefreshing.value) return` guard with `refreshJob` / `loadMoreJob` cancellation plus `requestGeneration` + `selectedRegion.value == region` checks so switching regions always starts a fresh refresh and ignores stale responses/cursors.
+5. **Cached-Item Error Surfacing (`FeedViewModel.kt`, `FeedScreen.kt`, `FeedViewModelTest.kt`):**
+   - Added `bannerError` to `FeedUiState`, `dismissError()`, and a Material 3 `SnackbarHost` in `FeedContent` with a `Retry` action so refresh/load-more errors remain visible when cached items are displayed.
+6. **`SavedStateHandle` Persistence (`FeedViewModel.kt`, `FeedViewModelTest.kt`):**
+   - Persisted and restored `feed_region`, `feed_search_query`, and `feed_selected_article_id` via `SavedStateHandle`.
+
+### Build, Test, and Lint Output
+
+#### Worker (`cd worker && npm run typecheck && npm test`)
+```text
+ ✓ test/earthquakes.test.ts (5 tests) 93ms
+ ✓ test/manifest.contract.test.ts (2 tests) 138ms
+ ✓ test/news.test.ts (8 tests) 195ms
+ ✓ test/m2Layers.test.ts (5 tests) 56ms
+
+ Test Files  4 passed (4)
+      Tests  20 passed (20)
+   Duration  727ms
+```
+
+#### Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:compileDebugAndroidTestKotlin
+> Task :benchmark:compileDebugKotlin
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 3m 7s
+127 actionable tasks: 127 executed
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `EarthquakeParserTest`: `tests=2, failed=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failed=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failed=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failed=0, skipped=0`
+  - `MapViewModelTest`: `tests=3, failed=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failed=0, skipped=0`
+  - Total: **19 passed, 0 failed, 0 skipped**.
+
+---
+
 ## M3 News Feed & Scoped-Down Free-Plan Worker (Commit `268e6df`)
 
 ### What Was Implemented
