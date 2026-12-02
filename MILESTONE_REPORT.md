@@ -1,5 +1,19 @@
 # Milestone Report
 
+## Pre-M5 Live Wildfire Cap Audit & M5 Source Options
+
+### 1. Live Wildfire Cap Check (6-Hour Cloudflare Observability Logs)
+- **Live `/v1/manifest` (`2026-12-02T15:05:53Z`):** `earthquakes: 232`, `wildfires: 535`, `disasters: 165`, `weather_alerts: 11`, `news` populated.
+- **6-hour live CPU logs across all 5 Cron Triggers (0 `exceededCpu`, 100% `outcome: "ok"`):**
+  - `12,42 * * * *` (`wildfires`, current `200`/region, `800` merged cap): `8, 8, 9, 9, 10, 10, 10, 10, 16, 26 ms` CPU (`401–1721 ms` wall).
+  - `25,55 * * * *` (`news`): `17, 18, 21, 28, 31, 32 ms` CPU.
+  - `*/15 * * * *` (`earthquakes`): `6–16 ms` CPU.
+  - `5,20,35,50 * * * *` (`weather_alerts`): `5–11 ms` CPU.
+  - `10,40 * * * *` (`disasters`): `4–11 ms` CPU.
+- **Decision on wildfire cap:** **Kept at `200` rows/region (`800` merged total)** rather than raising it. Live runs already hit `8–10 ms` steady-state CPU and spike to `16–26 ms`, leaving zero headroom under the `10 ms` Free-plan limit.
+
+---
+
 ## Pre-M5 Live Cron Audit & Data Source Options
 
 ### Live Worker Log Audit (`atlas-api.mizanmuhammad20.workers.dev`)
