@@ -11,3 +11,8 @@
 -keepclassmembers class com.mizan.atlas.** {
     *** Companion;
 }
+
+# Preserve Android Log calls in release builds for device diagnostics
+-keep class android.util.Log {
+    *;
+}

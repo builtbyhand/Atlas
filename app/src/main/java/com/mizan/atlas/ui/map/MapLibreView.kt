@@ -3,6 +3,7 @@ package com.mizan.atlas.ui.map
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color
+import android.util.Log
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -52,8 +53,10 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
+private const val MAP_LOG_TAG = "AtlasMap"
 private const val STYLE_DARK_URL = "https://tiles.openfreemap.org/styles/dark"
 private const val STYLE_LIGHT_URL = "https://tiles.openfreemap.org/styles/positron"
+private val CLUSTER_TEXT_FONT = arrayOf("Noto Sans Regular")
 
 private const val SOURCE_SELECTED = "atlas-selected-source"
 private const val LAYER_SELECTED_PULSE = "atlas-selected-pulse"
@@ -120,8 +123,18 @@ fun MapLibreView(
     val styleUrl = if (darkTheme) STYLE_DARK_URL else STYLE_LIGHT_URL
     LaunchedEffect(mapLibreMap, styleUrl) {
         val map = mapLibreMap ?: return@LaunchedEffect
+        Log.i(MAP_LOG_TAG, "setStyle start uri=$styleUrl")
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
-            ensureAllMapLayers(style)
+            @Suppress("TooGenericExceptionCaught")
+            try {
+                ensureAllMapLayers(style)
+            } catch (t: Throwable) {
+                Log.e(MAP_LOG_TAG, "ensureAllMapLayers failed for uri=${style.uri}", t)
+            }
+            Log.i(
+                MAP_LOG_TAG,
+                "Style ready uri=${style.uri} sources=${style.sources.size} layers=${style.layers.size}",
+            )
             loadedStyle = style
         }
     }
@@ -145,6 +158,7 @@ fun MapLibreView(
     AndroidView(
         factory = {
             mapView.apply {
+                attachDiagnosticListeners(this)
                 setOnGenericMotionListener { _, event ->
                     handleScrollWheelZoom(mapLibreMap, event)
                 }
@@ -165,6 +179,24 @@ fun MapLibreView(
         },
         modifier = modifier.fillMaxSize(),
     )
+}
+
+private fun attachDiagnosticListeners(mapView: MapView) {
+    mapView.addOnDidFailLoadingMapListener { errorMessage ->
+        Log.e(MAP_LOG_TAG, "onDidFailLoadingMap: $errorMessage")
+    }
+    mapView.addOnDidFinishLoadingStyleListener {
+        Log.i(MAP_LOG_TAG, "onDidFinishLoadingStyle")
+    }
+    mapView.addOnDidFinishRenderingMapListener { fully ->
+        Log.i(MAP_LOG_TAG, "onDidFinishRenderingMap fully=$fully")
+    }
+    mapView.addOnShaderCompileFailedListener { id, type, defines ->
+        Log.e(MAP_LOG_TAG, "onShaderCompileFailed id=$id type=$type defines=$defines")
+    }
+    mapView.addOnStyleImageMissingListener { id ->
+        Log.w(MAP_LOG_TAG, "onStyleImageMissing id=$id")
+    }
 }
 
 private fun handleScrollWheelZoom(map: MapLibreMap?, event: MotionEvent): Boolean {
@@ -282,7 +314,13 @@ private fun MapLibreSourceEffects(
         val grouped = features.groupBy { it.layer }
         MapLayer.entries.forEach { layer ->
             val layerFeatures = if (layer in enabledLayers) grouped[layer.id].orEmpty() else emptyList()
-            style.getSourceAs<GeoJsonSource>(sourceId(layer))?.setGeoJson(toFeatureCollection(layerFeatures))
+            val source = style.getSourceAs<GeoJsonSource>(sourceId(layer))
+            source?.setGeoJson(toFeatureCollection(layerFeatures))
+            Log.i(
+                MAP_LOG_TAG,
+                "setGeoJson layer=${layer.id} enabled=${layer in enabledLayers} " +
+                    "count=${layerFeatures.size} sourcePresent=${source != null}",
+            )
         }
     }
 
@@ -559,6 +597,7 @@ private fun ensureClusterLayersFor(style: Style, mapLayer: MapLayer, srcId: Stri
         val countLayer = SymbolLayer(countId, srcId)
         countLayer.setProperties(
             PropertyFactory.textField(Expression.toString(Expression.get("point_count"))),
+            PropertyFactory.textFont(CLUSTER_TEXT_FONT),
             PropertyFactory.textSize(12f),
             PropertyFactory.textColor(Color.WHITE),
             PropertyFactory.textIgnorePlacement(true),
@@ -576,33 +615,46 @@ private fun ensureUnclusteredLayerFor(style: Style, mapLayer: MapLayer, srcId: S
     val spec = visualSpecFor(mapLayer)
     val unclustered = CircleLayer(layerId, srcId)
     unclustered.setFilter(Expression.not(Expression.has("point_count")))
+    // Apply safe visible defaults first so an expression failure cannot fall back to invisible black dots.
     unclustered.setProperties(
-        PropertyFactory.circleColor(
-            Expression.match(
-                Expression.get("severity"),
-                Expression.literal(0), Expression.color(AtlasColors.Severity0.toArgb()),
-                Expression.literal(1), Expression.color(AtlasColors.Severity1.toArgb()),
-                Expression.literal(2), Expression.color(AtlasColors.Severity2.toArgb()),
-                Expression.literal(3), Expression.color(AtlasColors.Severity3.toArgb()),
-                Expression.literal(4), Expression.color(AtlasColors.Severity4.toArgb()),
-                Expression.color(AtlasColors.Severity0.toArgb()),
-            ),
-        ),
-        PropertyFactory.circleRadius(
-            Expression.match(
-                Expression.get("severity"),
-                Expression.literal(0), Expression.literal((5f + spec.radiusOffset).coerceAtLeast(3f)),
-                Expression.literal(1), Expression.literal((7f + spec.radiusOffset).coerceAtLeast(4f)),
-                Expression.literal(2), Expression.literal((9f + spec.radiusOffset).coerceAtLeast(5f)),
-                Expression.literal(3), Expression.literal((11f + spec.radiusOffset).coerceAtLeast(6f)),
-                Expression.literal(4), Expression.literal((14f + spec.radiusOffset).coerceAtLeast(8f)),
-                Expression.literal(6f),
-            ),
-        ),
+        PropertyFactory.circleColor(AtlasColors.DarkPrimary.toArgb()),
+        PropertyFactory.circleRadius(6f),
         PropertyFactory.circleOpacity(spec.baseOpacity),
         PropertyFactory.circleStrokeColor(spec.strokeColor),
         PropertyFactory.circleStrokeWidth(spec.strokeWidth),
     )
+
+    val safeSeverity = Expression.coalesce(
+        Expression.toNumber(Expression.get("severity")),
+        Expression.literal(0),
+    )
+    @Suppress("TooGenericExceptionCaught")
+    try {
+        unclustered.setProperties(
+            PropertyFactory.circleColor(
+                Expression.step(
+                    safeSeverity,
+                    Expression.color(AtlasColors.Severity0.toArgb()),
+                    Expression.stop(1, Expression.color(AtlasColors.Severity1.toArgb())),
+                    Expression.stop(2, Expression.color(AtlasColors.Severity2.toArgb())),
+                    Expression.stop(3, Expression.color(AtlasColors.Severity3.toArgb())),
+                    Expression.stop(4, Expression.color(AtlasColors.Severity4.toArgb())),
+                ),
+            ),
+            PropertyFactory.circleRadius(
+                Expression.step(
+                    safeSeverity,
+                    Expression.literal((5f + spec.radiusOffset).coerceAtLeast(3f)),
+                    Expression.stop(1, Expression.literal((7f + spec.radiusOffset).coerceAtLeast(4f))),
+                    Expression.stop(2, Expression.literal((9f + spec.radiusOffset).coerceAtLeast(5f))),
+                    Expression.stop(3, Expression.literal((11f + spec.radiusOffset).coerceAtLeast(6f))),
+                    Expression.stop(4, Expression.literal((14f + spec.radiusOffset).coerceAtLeast(8f))),
+                ),
+            ),
+        )
+    } catch (t: Throwable) {
+        Log.e(MAP_LOG_TAG, "Failed to apply severity step expressions on $layerId", t)
+    }
     style.addLayer(unclustered)
 }
 

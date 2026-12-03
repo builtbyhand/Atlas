@@ -1,5 +1,31 @@
 # Milestone Report
 
+## Map Rendering Diagnostics & Defensive Fixes (Awaiting Real-Device Verification)
+
+> **Status:** Diagnostics and defensive fixes added in `MapLibreView.kt` and `proguard-rules.pro`. **Not claimed fixed** — awaiting real-device Logcat (`adb logcat -s AtlasMap`) and visual verification.
+
+### Changes Implemented
+1. **Diagnostics & Release Log Retention (`MapLibreView.kt`, `proguard-rules.pro`):**
+   - Wrapped `ensureAllMapLayers(style)` in `try/catch` with `Log.e("AtlasMap", ...)` and logged `style.uri`, `style.sources.size`, and `style.layers.size` immediately after.
+   - Logged per-layer `setGeoJson` feature counts (`layer`, `enabled`, `count`, `sourcePresent`) in `MapLibreSourceEffects`.
+   - Attached `MapView` listeners (`onDidFailLoadingMap`, `onDidFinishLoadingStyle`, `onDidFinishRenderingMap`, `onShaderCompileFailed`, `onStyleImageMissing`) logging under tag `"AtlasMap"`.
+   - Added `-keep class android.util.Log { *; }` in `app/proguard-rules.pro` so diagnostic logs are not stripped in release builds.
+2. **Cluster Count Font (`MapLibreView.kt`):**
+   - Checked `fixtures/openfreemap_dark.json` (`Noto Sans Regular`) and `fixtures/openfreemap_positron.json` (`Noto Sans Regular`, `Noto Sans Bold`, `Noto Sans Italic`), both using `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf`.
+   - Set `PropertyFactory.textFont(arrayOf("Noto Sans Regular"))` on every cluster-count `SymbolLayer`.
+3. **Safe Circle Defaults & Severity Expression (`MapLibreView.kt`):**
+   - Applied safe visible scalar defaults (`circleColor = AtlasColors.DarkPrimary`, `circleRadius = 6f`) before applying expressions so an expression failure cannot fall back to MapLibre's default `#000000` black circles.
+   - Replaced `Expression.match` on `severity` with `Expression.step` over `Expression.coalesce(Expression.toNumber(Expression.get("severity")), Expression.literal(0))`, wrapped in `try/catch` with `Log.e("AtlasMap", ...)`.
+
+### Ranked Suspects for Missing Dots / Clusters on Device
+1. **`Expression.match` type/missing-property mismatch on `severity`:** `match` requires exact type and label equality (`0` int vs `0.0` double vs missing `null`); if rejected or unmatched, MapLibre can fall back to `#000000` black circles (invisible against the dark basemap) or fail layer evaluation.
+2. **`SymbolLayer` missing `text-font` on `atlas-cluster-count-*`:** With clustering enabled (`cluster = true`), zoomed-out world views group most points into clusters; omitting `textFont` on a `SymbolLayer` against OpenFreeMap's `fonts/{fontstack}/{range}.pbf` can cause glyph/style errors or missing cluster labels.
+3. **Silent exception in `ensureAllMapLayers(style)`:** Previously unwrapped inside the async `setStyle` callback, so any exception adding a source, filter, or layer would abort remaining layers silently with zero Logcat output.
+4. **`setStyle` vs `MapLibreSourceEffects` / `darkTheme` race:** `SettingsRepository.settings` (DataStore) loads asynchronously on startup; if `darkTheme` flips after initial composition, `map.setStyle(...)` runs a second time while `previousEnabled` already holds `enabledLayers`, or `setGeoJson` may target a style being replaced.
+5. **Layer fade-in `Animatable(0f)` or `MapView` GPU/shader/style load failure:** If `onDidFailLoadingMap`, `onShaderCompileFailed`, or a cancelled fade-in coroutine leaves `circleOpacity` at `0f`, dots would be invisible (`adb logcat -s AtlasMap` will surface this immediately).
+
+---
+
 ## Pre-Device Fixes: Wildfires Retention & IODA Outages Query
 
 ### 1. Wildfires Drop (`535 → 45` items, `1 ms` CPU runs)
