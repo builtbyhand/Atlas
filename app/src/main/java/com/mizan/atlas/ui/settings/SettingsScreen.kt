@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -28,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mizan.atlas.BuildConfig
@@ -35,6 +41,8 @@ import com.mizan.atlas.R
 import com.mizan.atlas.data.settings.AppSettings
 import com.mizan.atlas.data.settings.ThemePreference
 import com.mizan.atlas.data.settings.UnitsPreference
+import com.mizan.atlas.ui.components.AtlasTopBar
+import com.mizan.atlas.ui.components.atlasListContentPadding
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 
@@ -81,29 +89,35 @@ fun SettingsContent(
     onDebugOverlayChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(AtlasSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AtlasSpacing.md),
+    Column(modifier = modifier.fillMaxSize()) {
+        AtlasTopBar(titleRes = R.string.nav_settings)
+        Box(
             modifier = Modifier
-                .widthIn(max = AtlasSpacing.maxReadableWidth)
-                .fillMaxSize(),
+                .fillMaxWidth()
+                .weight(1f)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            item(key = "preferences") {
-                PreferencesCard(
-                    state = state,
-                    isDebugBuild = isDebugBuild,
-                    onThemeSelected = onThemeSelected,
-                    onUnitsSelected = onUnitsSelected,
-                    onDataSaverChanged = onDataSaverChanged,
-                    onDebugOverlayChanged = onDebugOverlayChanged,
-                )
-            }
-            item(key = "about") {
-                AboutAttributionsCard(versionName = versionName)
+            LazyColumn(
+                contentPadding = atlasListContentPadding(),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.md),
+                modifier = Modifier
+                    .widthIn(max = AtlasSpacing.maxReadableWidth)
+                    .fillMaxSize(),
+            ) {
+                item(key = "preferences") {
+                    PreferencesCard(
+                        state = state,
+                        isDebugBuild = isDebugBuild,
+                        onThemeSelected = onThemeSelected,
+                        onUnitsSelected = onUnitsSelected,
+                        onDataSaverChanged = onDataSaverChanged,
+                        onDebugOverlayChanged = onDebugOverlayChanged,
+                    )
+                }
+                item(key = "about") {
+                    AboutAttributionsCard(versionName = versionName)
+                }
             }
         }
     }
@@ -237,6 +251,25 @@ private fun themeLabelRes(theme: ThemePreference): Int = when (theme) {
 private fun unitsLabelRes(units: UnitsPreference): Int = when (units) {
     UnitsPreference.METRIC -> R.string.settings_units_metric
     UnitsPreference.IMPERIAL -> R.string.settings_units_imperial
+}
+
+@Preview(name = "Settings Simulated Insets Dark", widthDp = 360, heightDp = 720, showBackground = true)
+@Composable
+private fun SettingsSimulatedInsetsDarkPreview() {
+    AtlasTheme(darkTheme = true) {
+        Surface {
+            SettingsContent(
+                state = AppSettings(),
+                isDebugBuild = true,
+                versionName = "0.1.0",
+                onThemeSelected = {},
+                onUnitsSelected = {},
+                onDataSaverChanged = {},
+                onDebugOverlayChanged = {},
+                modifier = Modifier.padding(top = 28.dp, bottom = 56.dp),
+            )
+        }
+    }
 }
 
 @Preview(name = "Settings Compact Light", widthDp = 360, heightDp = 720, showBackground = true)

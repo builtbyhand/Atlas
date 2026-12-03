@@ -1,5 +1,34 @@
 # Milestone Report
 
+## Real-Device UI Review Fixes & Map Cluster Overlap Options (Unverified at Runtime)
+
+> **Status:** Code, Detekt, unit tests, and debug/release APK builds verified locally; **all UI layout, inset, Vico chart, and dialog changes are unverified at runtime** (no device attached).
+
+### 1. Insets, Top App Bars & Bottom Nav Clearance (`Feed`, `Markets`, `Alerts`, `Settings`)
+- Added shared `AtlasTopBar` (`TopAppBar` with `WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)`) and `atlasListContentPadding()` (`navigationBars` bottom + `AtlasSpacing.lg`) in `AtlasTopBar.kt`.
+- Applied `AtlasTopBar`, horizontal `safeDrawing` insets, and `atlasListContentPadding()` across `MarketsScreen.kt`, `AlertsScreen.kt`, `FeedScreen.kt` (also setting `windowInsets = WindowInsets(0)` on `FeedSearchHeader`'s `SearchBar` to avoid double top padding), and `SettingsScreen.kt`.
+- Added simulated-insets `@Preview` composables to `MarketsScreen.kt`, `AlertsScreen.kt`, `FeedScreen.kt`, and `SettingsScreen.kt`.
+
+### 2. Markets (`MarketsScreen.kt`, `MarketsPriceFormatTest.kt`)
+- Configured Vico `rememberLineCartesianLayer(rangeProvider = CartesianLayerRangeProvider.auto())` so sparklines auto-range to each series' min/max instead of zero.
+- Preserved `Modifier.height(AtlasSpacing.marketChartHeight)` (`88.dp`) and `Modifier.wrapContentHeight()` on `MarketSeriesCard`.
+- Added `formatMarketPrice`: 4 decimal places for FX, 2 decimal places for JPY (`USD/JPY`) and non-FX (`INDEX`, `COMMODITY`, `MACRO`), unit-tested in `MarketsPriceFormatTest`.
+- Verified live `GET /v1/markets`: all 12 series (`USD/EUR`, `USD/GBP`, `USD/JPY`, `USD/CHF`, `USD/CNY`, `USD/INR`, `SP500`, `VIX`, `WTI`, `BRENT`, `US10Y`, `US2Y`) contain **30 points** each.
+
+### 3. Alerts (`AlertsScreen.kt`)
+- Replaced `"Check now"` `OutlinedButton` with `FilledTonalButton`.
+- Replaced threshold `FilterChip`s with `SingleChoiceSegmentedButtonRow` + `SegmentedButton` (`primaryContainer` / `onPrimaryContainer` active highlight).
+- Replaced `-` / `+` quiet hours buttons with `QuietHourPickerRow` (`48.dp` min touch target) opening Material 3 `TimePicker` dialogs (`QuietHourTimePickerDialog`).
+
+### 4. Map: Overlapping Multi-Layer Clusters (Awaiting Decision — Not Implemented)
+- **Option A — Single unified clustered GeoJSON source across all enabled layers:** Combine enabled `MapFeature`s into one clustered `GeoJsonSource`, render neutral/multi-layer cluster circles + count, and color only individual unclustered points by layer/severity.
+  - *Trade-offs:* Eliminates overlapping clusters across layers and keeps world zoom clean; loses per-layer cluster color identity when multiple layers are active in the same region, and updates the full combined collection when one layer changes.
+- **Option B — Keep per-layer clustered sources with small per-layer `circleTranslate` offsets (or priority-ordered display):** Retain 6 independent `GeoJsonSource`s so clusters keep their layer color family, and offset each layer's cluster circles slightly in screen space.
+  - *Trade-offs:* Preserves per-layer cluster color identity and independent per-layer `setGeoJson` updates; introduces slight centroid offset at low zoom and can still feel busy if all 6 layers are enabled in dense regions.
+- **Legend:** `SeverityLegendCard` in `MapScreen.kt` (opened via the `Legend` chip) displays both the 6 layer swatches (`Clusters & rings = layer color`) and `S0`–`S4` badges (`Dot fill = severity (S0–S4)`).
+
+---
+
 ## Map Visual Clarity, Basemap Contrast & Material Theme Polish
 
 ### 1. Root Cause of Missing Markers & Diagnostic Findings

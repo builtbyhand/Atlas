@@ -7,11 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -36,18 +42,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.MarketCategory
 import com.mizan.atlas.data.model.MarketSeries
+import com.mizan.atlas.ui.components.AtlasTopBar
 import com.mizan.atlas.ui.components.StateHost
 import com.mizan.atlas.ui.components.UiState
+import com.mizan.atlas.ui.components.atlasListContentPadding
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.lineSeries
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
@@ -103,24 +113,32 @@ fun MarketsContent(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            DelayedNoticeBanner(updatedAt = state.updatedAt)
-            CategoryFilterRow(
-                selectedCategory = state.selectedCategory,
-                onCategorySelected = onCategorySelected,
-            )
-            StateHost(
-                state = displayState,
-                onRetry = onRefresh,
-                onEmptyAction = onRefresh,
+            AtlasTopBar(titleRes = R.string.nav_markets)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-            ) { items ->
-                MarketsSeriesList(
-                    items = items,
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = onRefresh,
+                    .weight(1f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            ) {
+                DelayedNoticeBanner(updatedAt = state.updatedAt)
+                CategoryFilterRow(
+                    selectedCategory = state.selectedCategory,
+                    onCategorySelected = onCategorySelected,
                 )
+                StateHost(
+                    state = displayState,
+                    onRetry = onRefresh,
+                    onEmptyAction = onRefresh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) { items ->
+                    MarketsSeriesList(
+                        items = items,
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = onRefresh,
+                    )
+                }
             }
         }
         SnackbarHost(
@@ -200,7 +218,7 @@ private fun MarketsSeriesList(
                 .fillMaxSize(),
         ) {
             LazyColumn(
-                contentPadding = PaddingValues(AtlasSpacing.md),
+                contentPadding = atlasListContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -223,7 +241,9 @@ private fun MarketSeriesCard(item: MarketSeries) {
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .wrapContentHeight(),
     ) {
         Column(modifier = Modifier.padding(AtlasSpacing.md)) {
             Row(
@@ -246,7 +266,7 @@ private fun MarketSeriesCard(item: MarketSeries) {
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = String.format(Locale.US, "%.2f", item.price),
+                        text = formatMarketPrice(item),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -274,15 +294,25 @@ private fun MarketSparkline(points: List<Double>) {
             }
         }
     }
+    val rangeProvider = remember { CartesianLayerRangeProvider.auto() }
     CartesianChartHost(
         chart = rememberCartesianChart(
-            rememberLineCartesianLayer(),
+            rememberLineCartesianLayer(rangeProvider = rangeProvider),
         ),
         modelProducer = modelProducer,
         modifier = Modifier
             .fillMaxWidth()
             .height(AtlasSpacing.marketChartHeight),
     )
+}
+
+internal fun formatMarketPrice(item: MarketSeries): String {
+    val decimals = when {
+        item.category != MarketCategory.FX -> 2
+        item.symbol.contains("JPY", ignoreCase = true) -> 2
+        else -> 4
+    }
+    return String.format(Locale.US, "%.${decimals}f", item.price)
 }
 
 @StringRes
@@ -320,6 +350,21 @@ private fun previewSampleMarketsState(): MarketsUiState = MarketsUiState(
         ),
     ),
 )
+
+@Preview(name = "Markets Simulated Insets Dark", widthDp = 360, heightDp = 720, showBackground = true)
+@Composable
+private fun MarketsSimulatedInsetsDarkPreview() {
+    AtlasTheme(darkTheme = true) {
+        Surface {
+            MarketsContent(
+                state = previewSampleMarketsState(),
+                onCategorySelected = {},
+                onRefresh = {},
+                modifier = Modifier.padding(top = 28.dp, bottom = 56.dp),
+            )
+        }
+    }
+}
 
 @Preview(name = "Markets Compact Light", widthDp = 360, heightDp = 720, showBackground = true)
 @Composable

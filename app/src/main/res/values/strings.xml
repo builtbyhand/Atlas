@@ -85,8 +85,10 @@
     <string name="alerts_quiet_hours_enabled">Mute notifications during quiet hours</string>
     <string name="alerts_quiet_start">Start: %1$02d:00</string>
     <string name="alerts_quiet_end">End: %1$02d:00</string>
-    <string name="alerts_quiet_minus">-</string>
-    <string name="alerts_quiet_plus">+</string>
+    <string name="alerts_quiet_change">Change</string>
+    <string name="alerts_quiet_picker_title">Select quiet hour</string>
+    <string name="action_confirm">OK</string>
+    <string name="action_cancel">Cancel</string>
     <string name="alerts_history_heading">Recent triggered alerts</string>
     <string name="alerts_history_empty">No local alerts triggered yet.</string>
     <string name="alerts_clear_history">Clear</string>

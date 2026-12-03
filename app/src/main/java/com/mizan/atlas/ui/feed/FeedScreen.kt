@@ -16,13 +16,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -72,14 +77,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.NewsItem
 import com.mizan.atlas.data.model.NewsRegion
+import com.mizan.atlas.ui.components.AtlasTopBar
 import com.mizan.atlas.ui.components.StateHost
 import com.mizan.atlas.ui.components.UiState
+import com.mizan.atlas.ui.components.atlasListContentPadding
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.Motion
@@ -145,32 +153,40 @@ fun FeedContent(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            FeedSearchHeader(
-                query = state.searchQuery,
-                onQueryChange = onSearchQueryChanged,
-            )
-            RegionFilterRow(
-                selectedRegion = state.selectedRegion,
-                onRegionSelected = onRegionSelected,
-            )
-            StateHost(
-                state = displayState,
-                onRetry = onRefresh,
-                onEmptyAction = onRefresh,
+            AtlasTopBar(titleRes = R.string.nav_feed)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-            ) { items ->
-                FeedListDetailBody(
-                    items = items,
-                    isRefreshing = state.isRefreshing,
-                    hasMore = state.hasMore,
-                    selectedArticleId = state.selectedArticleId,
-                    onRefresh = onRefresh,
-                    onLoadMore = onLoadMore,
-                    onArticleSelected = onArticleSelected,
-                    onOpenArticle = onOpenArticle,
+                    .weight(1f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            ) {
+                FeedSearchHeader(
+                    query = state.searchQuery,
+                    onQueryChange = onSearchQueryChanged,
                 )
+                RegionFilterRow(
+                    selectedRegion = state.selectedRegion,
+                    onRegionSelected = onRegionSelected,
+                )
+                StateHost(
+                    state = displayState,
+                    onRetry = onRefresh,
+                    onEmptyAction = onRefresh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) { items ->
+                    FeedListDetailBody(
+                        items = items,
+                        isRefreshing = state.isRefreshing,
+                        hasMore = state.hasMore,
+                        selectedArticleId = state.selectedArticleId,
+                        onRefresh = onRefresh,
+                        onLoadMore = onLoadMore,
+                        onArticleSelected = onArticleSelected,
+                        onOpenArticle = onOpenArticle,
+                    )
+                }
             }
         }
         SnackbarHost(
@@ -216,6 +232,7 @@ private fun FeedSearchHeader(
         },
         expanded = false,
         onExpandedChange = {},
+        windowInsets = WindowInsets(0),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AtlasSpacing.md, vertical = AtlasSpacing.xs),
@@ -330,7 +347,7 @@ private fun FeedArticleListPane(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(AtlasSpacing.md),
+            contentPadding = atlasListContentPadding(),
             verticalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -644,6 +661,25 @@ private fun previewSampleFeedState(): FeedUiState = FeedUiState(
         ),
     ),
 )
+
+@Preview(name = "Feed Simulated Insets Dark", widthDp = 360, heightDp = 720, showBackground = true)
+@Composable
+private fun FeedSimulatedInsetsDarkPreview() {
+    AtlasTheme(darkTheme = true) {
+        Surface {
+            FeedContent(
+                state = previewSampleFeedState(),
+                onRegionSelected = {},
+                onSearchQueryChanged = {},
+                onRefresh = {},
+                onLoadMore = {},
+                onArticleSelected = {},
+                onOpenArticle = {},
+                modifier = Modifier.padding(top = 28.dp, bottom = 56.dp),
+            )
+        }
+    }
+}
 
 @Preview(name = "Feed Compact Light", widthDp = 360, heightDp = 720, showBackground = true)
 @Composable

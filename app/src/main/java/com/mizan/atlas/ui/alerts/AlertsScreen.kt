@@ -12,26 +12,38 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +57,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mizan.atlas.R
 import com.mizan.atlas.data.alerts.AlertLayer
 import com.mizan.atlas.data.alerts.AlertPreferences
 import com.mizan.atlas.data.local.AlertHistoryEntity
+import com.mizan.atlas.ui.components.AtlasTopBar
+import com.mizan.atlas.ui.components.atlasListContentPadding
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
@@ -105,17 +120,22 @@ fun AlertsContent(
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(AtlasSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AtlasSpacing.md),
+    Column(modifier = modifier.fillMaxSize()) {
+        AtlasTopBar(titleRes = R.string.nav_alerts)
+        Box(
             modifier = Modifier
-                .widthIn(max = AtlasSpacing.maxReadableWidth)
-                .fillMaxSize(),
+                .fillMaxWidth()
+                .weight(1f)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            LazyColumn(
+                contentPadding = atlasListContentPadding(),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.md),
+                modifier = Modifier
+                    .widthIn(max = AtlasSpacing.maxReadableWidth)
+                    .fillMaxSize(),
+            ) {
             if (!hasNotificationPermission) {
                 item(key = "permission_banner") {
                     PermissionCard(onRequestPermission = onRequestPermission)
@@ -159,6 +179,7 @@ fun AlertsContent(
                     AlertHistoryRow(item = item)
                 }
             }
+        }
         }
     }
 }
@@ -210,7 +231,7 @@ private fun MonitoringCard(
                 Switch(checked = enabled, onCheckedChange = onToggle)
             }
             Spacer(modifier = Modifier.height(AtlasSpacing.xs))
-            OutlinedButton(onClick = onCheckNow) {
+            FilledTonalButton(onClick = onCheckNow) {
                 Text(stringResource(R.string.alerts_check_now))
             }
         }
@@ -249,11 +270,17 @@ private fun ThresholdsCard(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs)) {
-                        for (sev in AlertPreferences.MIN_THRESHOLD..AlertPreferences.MAX_THRESHOLD) {
-                            FilterChip(
+                    val levels = (AlertPreferences.MIN_THRESHOLD..AlertPreferences.MAX_THRESHOLD).toList()
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        levels.forEachIndexed { index, sev ->
+                            SegmentedButton(
                                 selected = current == sev,
                                 onClick = { onSetThreshold(layer, sev) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = levels.size),
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
                                 label = { Text("S$sev+") },
                             )
                         }
@@ -269,6 +296,8 @@ private fun QuietHoursCard(
     preferences: AlertPreferences,
     onSetQuietHours: (Boolean, Int, Int) -> Unit,
 ) {
+    var editingStart by remember { mutableStateOf<Boolean?>(null) }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(AtlasSpacing.md),
@@ -300,65 +329,82 @@ private fun QuietHoursCard(
                     },
                 )
             }
-            QuietHourStepperRow(
+            QuietHourPickerRow(
                 label = stringResource(R.string.alerts_quiet_start, preferences.quietStartHourLocal),
-                onMinus = {
-                    onSetQuietHours(
-                        preferences.quietHoursEnabled,
-                        preferences.quietStartHourLocal - 1,
-                        preferences.quietEndHourLocal,
-                    )
-                },
-                onPlus = {
-                    onSetQuietHours(
-                        preferences.quietHoursEnabled,
-                        preferences.quietStartHourLocal + 1,
-                        preferences.quietEndHourLocal,
-                    )
-                },
+                onEdit = { editingStart = true },
             )
-            QuietHourStepperRow(
+            QuietHourPickerRow(
                 label = stringResource(R.string.alerts_quiet_end, preferences.quietEndHourLocal),
-                onMinus = {
-                    onSetQuietHours(
-                        preferences.quietHoursEnabled,
-                        preferences.quietStartHourLocal,
-                        preferences.quietEndHourLocal - 1,
-                    )
-                },
-                onPlus = {
-                    onSetQuietHours(
-                        preferences.quietHoursEnabled,
-                        preferences.quietStartHourLocal,
-                        preferences.quietEndHourLocal + 1,
-                    )
-                },
+                onEdit = { editingStart = false },
             )
         }
+    }
+
+    editingStart?.let { isStart ->
+        QuietHourTimePickerDialog(
+            initialHour = if (isStart) preferences.quietStartHourLocal else preferences.quietEndHourLocal,
+            onDismiss = { editingStart = null },
+            onConfirm = { hour ->
+                editingStart = null
+                if (isStart) {
+                    onSetQuietHours(preferences.quietHoursEnabled, hour, preferences.quietEndHourLocal)
+                } else {
+                    onSetQuietHours(preferences.quietHoursEnabled, preferences.quietStartHourLocal, hour)
+                }
+            },
+        )
     }
 }
 
 @Composable
-private fun QuietHourStepperRow(
+private fun QuietHourPickerRow(
     label: String,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs)) {
-            OutlinedButton(onClick = onMinus) {
-                Text(stringResource(R.string.alerts_quiet_minus))
-            }
-            OutlinedButton(onClick = onPlus) {
-                Text(stringResource(R.string.alerts_quiet_plus))
-            }
+        FilledTonalButton(
+            onClick = onEdit,
+            modifier = Modifier.defaultMinSize(minHeight = AtlasSpacing.minTouchTarget),
+        ) {
+            Text(stringResource(R.string.alerts_quiet_change))
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietHourTimePickerDialog(
+    initialHour: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val pickerState = rememberTimePickerState(
+        initialHour = initialHour.coerceIn(0, 23),
+        initialMinute = 0,
+        is24Hour = true,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.alerts_quiet_picker_title)) },
+        text = { TimePicker(state = pickerState) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pickerState.hour) }) {
+                Text(stringResource(R.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -497,6 +543,26 @@ private fun AlertsMediumLightPreview() {
                 onSetThreshold = { _, _ -> },
                 onSetQuietHours = { _, _, _ -> },
                 onClearHistory = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Alerts Simulated Insets Dark", widthDp = 360, heightDp = 720, showBackground = true)
+@Composable
+private fun AlertsSimulatedInsetsDarkPreview() {
+    AtlasTheme(darkTheme = true) {
+        Surface {
+            AlertsContent(
+                state = previewAlertsState(),
+                hasNotificationPermission = true,
+                onRequestPermission = {},
+                onToggleBackgroundChecks = {},
+                onCheckNow = {},
+                onSetThreshold = { _, _ -> },
+                onSetQuietHours = { _, _, _ -> },
+                onClearHistory = {},
+                modifier = Modifier.padding(top = 28.dp, bottom = 56.dp),
             )
         }
     }
