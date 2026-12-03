@@ -4,9 +4,12 @@ import androidx.compose.ui.graphics.Color
 import com.mizan.atlas.ui.theme.AtlasDarkColorScheme
 import com.mizan.atlas.ui.theme.AtlasLightColorScheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
 class MapTapClassificationTest {
@@ -46,5 +49,41 @@ class MapTapClassificationTest {
         val specs = MapLayer.entries.map { visualSpecFor(it) }
         assertEquals(MapLayer.entries.size, specs.map { it.clusterOffset }.toSet().size)
         assertEquals(MapLayer.entries.size, specs.map { it.clusterColor }.toSet().size)
+    }
+
+    @Test
+    fun resolveClusterTapOutcome_zoomsToExpansionPlusMargin_orFallsBackToLeaves() {
+        assertEquals(
+            ClusterTapOutcome.ZoomTo(8.5),
+            resolveClusterTapOutcome(expansionZoom = 8, mapMaxZoom = 20.0, allLeavesShareCoords = false),
+        )
+        assertEquals(
+            ClusterTapOutcome.ZoomTo(14.2),
+            resolveClusterTapOutcome(expansionZoom = 14, mapMaxZoom = 14.2, allLeavesShareCoords = false),
+        )
+        assertEquals(
+            ClusterTapOutcome.ShowLeaves,
+            resolveClusterTapOutcome(expansionZoom = 6, mapMaxZoom = 20.0, allLeavesShareCoords = true),
+        )
+        assertEquals(
+            ClusterTapOutcome.ShowLeaves,
+            resolveClusterTapOutcome(expansionZoom = 15, mapMaxZoom = 20.0, allLeavesShareCoords = false),
+        )
+        assertEquals(
+            ClusterTapOutcome.ShowLeaves,
+            resolveClusterTapOutcome(expansionZoom = null, mapMaxZoom = 20.0, allLeavesShareCoords = false),
+        )
+    }
+
+    @Test
+    fun leavesShareCoordinates_detectsCoLocatedClusters() {
+        val sameA = Feature.fromGeometry(Point.fromLngLat(12.345, 45.678))
+        val sameB = Feature.fromGeometry(Point.fromLngLat(12.345, 45.678))
+        val far = Feature.fromGeometry(Point.fromLngLat(13.0, 46.0))
+
+        assertTrue(leavesShareCoordinates(FeatureCollection.fromFeatures(arrayOf(sameA, sameB))))
+        assertFalse(leavesShareCoordinates(FeatureCollection.fromFeatures(arrayOf(sameA, far))))
+        assertFalse(leavesShareCoordinates(FeatureCollection.fromFeatures(arrayOf(sameA))))
+        assertFalse(leavesShareCoordinates(null))
     }
 }

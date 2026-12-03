@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -31,8 +32,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.Motion
 import com.mizan.atlas.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -64,6 +69,7 @@ fun MapLibreView(
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
     modifier: Modifier = Modifier,
+    onClusterMembersClick: (List<String>) -> Unit = {},
 ) {
     if (LocalInspectionMode.current) {
         MapPreviewPlaceholder(featureCount = features.size, modifier = modifier)
@@ -72,7 +78,9 @@ fun MapLibreView(
 
     val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
+    val coroutineScope = rememberCoroutineScope()
     val currentOnFeatureClick by rememberUpdatedState(onFeatureClick)
+    val currentOnClusterMembersClick by rememberUpdatedState(onClusterMembersClick)
     val currentOnEmptyClick by rememberUpdatedState(onEmptyMapClick)
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnFlyToConsumed by rememberUpdatedState(onFlyToConsumed)
@@ -100,10 +108,7 @@ fun MapLibreView(
             } catch (t: Throwable) {
                 Log.e(MAP_LOG_TAG, "ensureAllMapLayers failed for uri=${style.uri}", t)
             }
-            Log.i(
-                MAP_LOG_TAG,
-                "Style ready uri=${style.uri} sources=${style.sources.size} layers=${style.layers.size}",
-            )
+            Log.i(MAP_LOG_TAG, "Style ready uri=${style.uri} sources=${style.sources.size} layers=${style.layers.size}")
             loadedStyle = style
         }
     }
@@ -137,11 +142,11 @@ fun MapLibreView(
                         map = map,
                         initialCamera = currentInitialCamera,
                         reducedMotion = reducedMotion,
+                        coroutineScope = coroutineScope,
                         onFeatureClick = { currentOnFeatureClick(it) },
+                        onClusterMembersClick = { currentOnClusterMembersClick(it) },
                         onEmptyClick = { currentOnEmptyClick() },
-                        onCameraIdle = { lat, lon, zoom, bearing, tilt ->
-                            currentOnCameraIdle(lat, lon, zoom, bearing, tilt)
-                        },
+                        onCameraIdle = { lat, lon, z, b, t -> currentOnCameraIdle(lat, lon, z, b, t) },
                     )
                 }
             }
@@ -431,7 +436,9 @@ private fun configureInitialMap(
     map: MapLibreMap,
     initialCamera: CameraState,
     reducedMotion: Boolean,
+    coroutineScope: CoroutineScope,
     onFeatureClick: (String) -> Unit,
+    onClusterMembersClick: (List<String>) -> Unit,
     onEmptyClick: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
 ) {
@@ -448,27 +455,58 @@ private fun configureInitialMap(
             onCameraIdle(target.latitude, target.longitude, pos.zoom, pos.bearing, pos.tilt)
         }
     }
-    val queryLayerIds = buildList {
-        MapLayer.entries.forEach { layer ->
-            add(unclusteredLayerId(layer))
-            add(clusterLayerId(layer, 0))
-            add(clusterLayerId(layer, 1))
-            add(clusterLayerId(layer, 2))
-        }
-    }.toTypedArray()
+    val unclusteredIds = MapLayer.entries.map { unclusteredLayerId(it) }.toTypedArray()
 
     map.addOnMapClickListener { latLng ->
         val screenPoint = map.projection.toScreenLocation(latLng)
-        val hits = map.queryRenderedFeatures(screenPoint, *queryLayerIds)
-        handleFeatureTap(map, latLng, hits.firstOrNull(), reducedMotion, onFeatureClick, onEmptyClick)
+        val unclusteredHit = map.queryRenderedFeatures(screenPoint, *unclusteredIds).firstOrNull()
+        if (unclusteredHit != null) {
+            when (val action = classifyMapTap(unclusteredHit)) {
+                is MapTapAction.OpenFeature -> onFeatureClick(action.id)
+                MapTapAction.ClearSelection -> onEmptyClick()
+                MapTapAction.ZoomCluster -> Unit
+            }
+            return@addOnMapClickListener true
+        }
+
+        val clusterHit = MapLayer.entries.firstNotNullOfOrNull { layer ->
+            val ids = arrayOf(
+                clusterLayerId(layer, 0),
+                clusterLayerId(layer, 1),
+                clusterLayerId(layer, 2),
+            )
+            map.queryRenderedFeatures(screenPoint, *ids).firstOrNull()?.let { layer to it }
+        }
+        if (clusterHit != null) {
+            handleClusterTap(
+                map = map,
+                layer = clusterHit.first,
+                hit = clusterHit.second,
+                fallbackLatLng = latLng,
+                reducedMotion = reducedMotion,
+                coroutineScope = coroutineScope,
+                onClusterMembersClick = onClusterMembersClick,
+            )
+        } else {
+            onEmptyClick()
+        }
         true
     }
 }
+
+internal const val CLUSTER_MAX_ZOOM = 14.0
+internal const val CLUSTER_ZOOM_MARGIN = 0.5
+internal const val CLUSTER_LEAVES_LIMIT = 50L
 
 internal sealed interface MapTapAction {
     data object ClearSelection : MapTapAction
     data object ZoomCluster : MapTapAction
     data class OpenFeature(val id: String) : MapTapAction
+}
+
+internal sealed interface ClusterTapOutcome {
+    data class ZoomTo(val zoom: Double) : ClusterTapOutcome
+    data object ShowLeaves : ClusterTapOutcome
 }
 
 internal fun classifyMapTap(hit: Feature?): MapTapAction = when {
@@ -480,25 +518,82 @@ internal fun classifyMapTap(hit: Feature?): MapTapAction = when {
     }
 }
 
-private fun handleFeatureTap(
+internal fun resolveClusterTapOutcome(
+    expansionZoom: Int?,
+    mapMaxZoom: Double,
+    allLeavesShareCoords: Boolean,
+    clusterMaxZoom: Double = CLUSTER_MAX_ZOOM,
+    zoomMargin: Double = CLUSTER_ZOOM_MARGIN,
+): ClusterTapOutcome {
+    val maxAllowed = minOf(clusterMaxZoom, mapMaxZoom)
+    return if (allLeavesShareCoords || expansionZoom == null || expansionZoom !in 0..maxAllowed.toInt()) {
+        ClusterTapOutcome.ShowLeaves
+    } else {
+        ClusterTapOutcome.ZoomTo((expansionZoom.toDouble() + zoomMargin).coerceAtMost(mapMaxZoom))
+    }
+}
+
+internal fun leavesShareCoordinates(leaves: FeatureCollection?): Boolean {
+    val points = leaves?.features().orEmpty().mapNotNull { it.geometry() as? Point }
+    if (points.size < 2) return false
+    val first = points.first()
+    return points.all {
+        abs(it.latitude() - first.latitude()) < 1e-5 &&
+            abs(it.longitude() - first.longitude()) < 1e-5
+    }
+}
+
+private fun handleClusterTap(
     map: MapLibreMap,
-    latLng: LatLng,
-    hit: Feature?,
+    layer: MapLayer,
+    hit: Feature,
+    fallbackLatLng: LatLng,
     reducedMotion: Boolean,
-    onFeatureClick: (String) -> Unit,
-    onEmptyClick: () -> Unit,
+    coroutineScope: CoroutineScope,
+    onClusterMembersClick: (List<String>) -> Unit,
 ) {
-    when (val action = classifyMapTap(hit)) {
-        MapTapAction.ClearSelection -> onEmptyClick()
-        MapTapAction.ZoomCluster -> {
-            val nextZoom = (map.cameraPosition.zoom + 2.0).coerceAtMost(14.0)
-            val pos = CameraPosition.Builder().target(latLng).zoom(nextZoom).build()
-            map.animateCamera(
-                CameraUpdateFactory.newCameraPosition(pos),
-                if (reducedMotion) 1 else Motion.STANDARD_MS,
-            )
+    val source = map.style?.getSourceAs<GeoJsonSource>(sourceId(layer)) ?: return
+    val centerPoint = hit.geometry() as? Point
+    val targetLatLng = if (centerPoint != null) {
+        LatLng(centerPoint.latitude(), centerPoint.longitude())
+    } else {
+        fallbackLatLng
+    }
+
+    coroutineScope.launch {
+        val (expansionZoom, leaves) = withContext(Dispatchers.Default) {
+            val zoom = runCatching { source.getClusterExpansionZoom(hit) }.getOrNull()
+            val leafCollection = runCatching {
+                source.getClusterLeaves(hit, CLUSTER_LEAVES_LIMIT, 0L)
+            }.getOrNull()
+            zoom to leafCollection
         }
-        is MapTapAction.OpenFeature -> onFeatureClick(action.id)
+        val shareCoords = leavesShareCoordinates(leaves)
+        val outcome = resolveClusterTapOutcome(
+            expansionZoom = expansionZoom,
+            mapMaxZoom = map.maxZoomLevel,
+            allLeavesShareCoords = shareCoords,
+        )
+        Log.i(
+            MAP_LOG_TAG,
+            "clusterTap layer=${layer.id} expansionZoom=$expansionZoom shareCoords=$shareCoords outcome=$outcome",
+        )
+        when (outcome) {
+            is ClusterTapOutcome.ZoomTo -> {
+                val pos = CameraPosition.Builder().target(targetLatLng).zoom(outcome.zoom).build()
+                map.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(pos),
+                    if (reducedMotion) 1 else Motion.STANDARD_MS,
+                )
+            }
+            ClusterTapOutcome.ShowLeaves -> {
+                val ids = leaves?.features().orEmpty()
+                    .mapNotNull { it.getStringProperty("id")?.takeIf(String::isNotBlank) }
+                if (ids.isNotEmpty()) {
+                    onClusterMembersClick(ids)
+                }
+            }
+        }
     }
 }
 

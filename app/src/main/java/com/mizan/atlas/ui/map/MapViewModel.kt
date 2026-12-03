@@ -54,6 +54,7 @@ data class MapUiState(
     val features: List<MapFeature> = emptyList(),
     val layerMeta: Map<String, LayerMetaSnapshot> = emptyMap(),
     val selectedFeature: MapFeature? = null,
+    val clusterFeatures: List<MapFeature> = emptyList(),
     val isLayerSheetOpen: Boolean = false,
     val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -65,11 +66,15 @@ data class MapUiState(
         get() = enabledLayers
             .mapNotNull { layerMeta[it.id]?.updatedAtEpochMs }
             .maxOrNull()
+
+    val hasOpenPanel: Boolean
+        get() = isLayerSheetOpen || selectedFeature != null || clusterFeatures.isNotEmpty()
 }
 
 private data class MapControlState(
     val enabledLayers: Set<MapLayer> = setOf(MapLayer.EARTHQUAKES),
     val selectedFeature: MapFeature? = null,
+    val clusterFeatureIds: List<String> = emptyList(),
     val isLayerSheetOpen: Boolean = false,
     val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -107,11 +112,18 @@ class MapViewModel @Inject constructor(
                 null
             }
         }
+        val clusterIdSet = control.clusterFeatureIds.toSet()
+        val clusterFeatures = if (clusterIdSet.isEmpty()) {
+            emptyList()
+        } else {
+            visibleFeatures.filter { it.id in clusterIdSet }
+        }
         MapUiState(
             enabledLayers = control.enabledLayers,
             features = visibleFeatures,
             layerMeta = meta,
             selectedFeature = selected,
+            clusterFeatures = clusterFeatures,
             isLayerSheetOpen = control.isLayerSheetOpen,
             isLegendExpanded = control.isLegendExpanded,
             isRefreshing = control.isRefreshing,
@@ -153,6 +165,7 @@ class MapViewModel @Inject constructor(
             it.copy(
                 isLayerSheetOpen = open,
                 selectedFeature = if (open) null else it.selectedFeature,
+                clusterFeatureIds = if (open) emptyList() else it.clusterFeatureIds,
             )
         }
     }
@@ -166,14 +179,26 @@ class MapViewModel @Inject constructor(
         controls.update {
             it.copy(
                 selectedFeature = feature,
+                clusterFeatureIds = emptyList(),
                 isLayerSheetOpen = false,
                 flyToTarget = CameraFlyTarget(lon = feature.lon, lat = feature.lat),
             )
         }
     }
 
+    fun selectClusterFeatures(featureIds: List<String>) {
+        if (featureIds.isEmpty()) return
+        controls.update {
+            it.copy(
+                selectedFeature = null,
+                clusterFeatureIds = featureIds,
+                isLayerSheetOpen = false,
+            )
+        }
+    }
+
     fun clearSelection() {
-        controls.update { it.copy(selectedFeature = null) }
+        controls.update { it.copy(selectedFeature = null, clusterFeatureIds = emptyList()) }
     }
 
     fun onCameraIdle(lat: Double, lon: Double, zoom: Double, bearing: Double, tilt: Double) {

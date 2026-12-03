@@ -1,5 +1,20 @@
 # Milestone Report
 
+## Single-Tap Cluster Expansion & Co-Located Cluster Sheet (Unverified at Runtime)
+
+> **Status:** Implemented, Detekt/unit-tested, and compiled into debug/release APKs; **unverified at runtime on a physical device**.
+
+### Changes Implemented (`MapLibreView.kt`, `MapViewModel.kt`, `MapScreen.kt`, `MapClusterSheet.kt`, `MapTapClassificationTest.kt`)
+1. **Per-layer source resolution & expansion zoom:**
+   - Updated `configureInitialMap` click listener to query unclustered layers first, then query each `MapLayer`'s cluster layers independently so the matching `GeoJsonSource` (`sourceId(layer)`) is resolved directly.
+   - Calls `source.getClusterExpansionZoom(hit)` off the main thread (`Dispatchers.Default`) and animates the camera to the cluster's own `hit.geometry()` `Point` at `(expansionZoom + 0.5).coerceAtMost(map.maxZoomLevel)` using `Motion.STANDARD_MS` (or `1ms` when reduced motion is enabled).
+2. **Co-located / un-splittable cluster leaves sheet:**
+   - Calls `source.getClusterLeaves(hit, 50L, 0L)` off the main thread; when `leavesShareCoordinates` is true or `expansionZoom` exceeds `CLUSTER_MAX_ZOOM` (`14`) / `map.maxZoomLevel`, opens `MapCompactClusterSheet` (compact) or `ClusterLeavesContent` (side/tabletop pane) listing the cluster's items; tapping any item opens its detail sheet.
+3. **Unit tests (`MapTapClassificationTest.kt`):**
+   - Added tests for `resolveClusterTapOutcome` (expansion + `0.5` margin, `mapMaxZoom` clamp, shared-coordinate fallback, exceeded/null expansion zoom fallback) and `leavesShareCoordinates`.
+
+---
+
 ## Real-Device UI Review Fixes & Map Cluster Overlap Options (Unverified at Runtime)
 
 > **Status:** Code, Detekt, unit tests, and debug/release APK builds verified locally; **all UI layout, inset, Vico chart, and dialog changes are unverified at runtime** (no device attached).

@@ -101,6 +101,10 @@ fun MapScreen(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             viewModel.selectFeature(id)
         },
+        onSelectClusterFeatures = { ids ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.selectClusterFeatures(ids)
+        },
         onClearSelection = viewModel::clearSelection,
         onCameraIdle = viewModel::onCameraIdle,
         onFlyToConsumed = viewModel::consumeFlyTo,
@@ -122,6 +126,7 @@ fun MapScreenContent(
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
     isTabletopPosture: Boolean = false,
+    onSelectClusterFeatures: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
@@ -131,7 +136,7 @@ fun MapScreenContent(
     var resetNorthToken by remember { mutableIntStateOf(0) }
     val darkTheme = LocalIsDarkTheme.current
     val haptics = LocalHapticFeedback.current
-    val hasPanelOpen = uiState.isLayerSheetOpen || uiState.selectedFeature != null
+    val hasPanelOpen = uiState.hasOpenPanel
     val onToggleWithHaptics: (MapLayer) -> Unit = { layer ->
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onToggleLayer(layer)
@@ -139,13 +144,8 @@ fun MapScreenContent(
 
     val keyModifier = modifier.onPreviewKeyEvent { event ->
         handleMapKeyEvent(
-            event = event,
-            isLayerSheetOpen = uiState.isLayerSheetOpen,
-            onToggleLayer = onToggleWithHaptics,
-            onOpenLayerSheet = onOpenLayerSheet,
-            onCloseLayerSheet = onCloseLayerSheet,
-            onToggleLegend = onToggleLegend,
-            onRefresh = onRefresh,
+            event, uiState.isLayerSheetOpen, onToggleWithHaptics,
+            onOpenLayerSheet, onCloseLayerSheet, onToggleLegend, onRefresh,
         )
     }
 
@@ -162,6 +162,7 @@ fun MapScreenContent(
             onToggleLegend = onToggleLegend,
             onRefresh = onRefresh,
             onSelectFeature = onSelectFeature,
+            onSelectClusterFeatures = onSelectClusterFeatures,
             onClearSelection = onClearSelection,
             onCameraIdle = onCameraIdle,
             onFlyToConsumed = onFlyToConsumed,
@@ -178,6 +179,7 @@ fun MapScreenContent(
                     uiState = uiState,
                     onToggleLayer = onToggleWithHaptics,
                     onCloseLayerSheet = onCloseLayerSheet,
+                    onSelectFeature = onSelectFeature,
                     onClearSelection = onClearSelection,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -191,6 +193,7 @@ fun MapScreenContent(
                     uiState = uiState,
                     onToggleLayer = onToggleWithHaptics,
                     onCloseLayerSheet = onCloseLayerSheet,
+                    onSelectFeature = onSelectFeature,
                     onClearSelection = onClearSelection,
                 )
             }
@@ -202,6 +205,7 @@ fun MapScreenContent(
             uiState = uiState,
             onToggleLayer = onToggleWithHaptics,
             onCloseLayerSheet = onCloseLayerSheet,
+            onSelectFeature = onSelectFeature,
             onClearSelection = onClearSelection,
         )
     }
@@ -217,6 +221,7 @@ private fun MapCanvasBox(
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
     onSelectFeature: (String) -> Unit,
+    onSelectClusterFeatures: (List<String>) -> Unit,
     onClearSelection: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
     onFlyToConsumed: () -> Unit,
@@ -233,6 +238,7 @@ private fun MapCanvasBox(
             resetNorthToken = resetNorthToken,
             darkTheme = darkTheme,
             onFeatureClick = onSelectFeature,
+            onClusterMembersClick = onSelectClusterFeatures,
             onEmptyMapClick = onClearSelection,
             onCameraIdle = onCameraIdle,
             onFlyToConsumed = onFlyToConsumed,
@@ -315,6 +321,7 @@ private fun MapBottomTabletopPane(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
     onCloseLayerSheet: () -> Unit,
+    onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -336,6 +343,13 @@ private fun MapBottomTabletopPane(
                 onClose = onClearSelection,
                 modifier = Modifier.safeDrawingPadding(),
             )
+        } else if (uiState.clusterFeatures.isNotEmpty()) {
+            ClusterLeavesContent(
+                features = uiState.clusterFeatures,
+                onSelectFeature = onSelectFeature,
+                onClose = onClearSelection,
+                modifier = Modifier.safeDrawingPadding(),
+            )
         }
     }
 }
@@ -346,6 +360,7 @@ private fun MapCompactSheets(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
     onCloseLayerSheet: () -> Unit,
+    onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
 ) {
     if (uiState.isLayerSheetOpen) {
@@ -363,6 +378,12 @@ private fun MapCompactSheets(
         }
     } else if (uiState.selectedFeature != null) {
         MapCompactDetailSheet(feature = uiState.selectedFeature, onClose = onClearSelection)
+    } else if (uiState.clusterFeatures.isNotEmpty()) {
+        MapCompactClusterSheet(
+            features = uiState.clusterFeatures,
+            onSelectFeature = onSelectFeature,
+            onClose = onClearSelection,
+        )
     }
 }
 
@@ -413,6 +434,7 @@ private fun MapSidePane(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
     onCloseLayerSheet: () -> Unit,
+    onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
 ) {
     Surface(
@@ -432,6 +454,13 @@ private fun MapSidePane(
         } else if (uiState.selectedFeature != null) {
             FeatureDetailContent(
                 feature = uiState.selectedFeature,
+                onClose = onClearSelection,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.clusterFeatures.isNotEmpty()) {
+            ClusterLeavesContent(
+                features = uiState.clusterFeatures,
+                onSelectFeature = onSelectFeature,
                 onClose = onClearSelection,
                 modifier = Modifier.safeDrawingPadding(),
             )
