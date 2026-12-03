@@ -19,6 +19,7 @@
     <string name="map_not_synced">Not synced</string>
     <string name="map_reset_north">Reset north</string>
     <string name="map_open_source">Open source event</string>
+    <string name="map_conflict_awaiting_access">Conflict layer: awaiting UCDP API access</string>
     <string name="action_close">Close</string>
 
     <string name="detail_layer">Layer</string>
@@ -90,4 +91,29 @@
     <string name="alerts_channel_name">Hazard Alerts</string>
     <string name="alerts_channel_desc">Local notifications for earthquakes, wildfires, disasters, and weather alerts.</string>
     <string name="shell_settings_placeholder">Layer defaults, units, theme, and attributions.</string>
+    <string name="settings_appearance_heading">Appearance &amp; preferences</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_units_title">Units</string>
+    <string name="settings_units_metric">Metric (km, °C)</string>
+    <string name="settings_units_imperial">Imperial (mi, °F)</string>
+    <string name="settings_data_saver_title">Data saver</string>
+    <string name="settings_data_saver_subtitle">Reduce background refreshes and skip non-essential images</string>
+    <string name="settings_debug_overlay_title">Debug overlay</string>
+    <string name="settings_debug_overlay_subtitle">Show runtime diagnostics badge in debug builds</string>
+    <string name="settings_about_heading">About &amp; attributions</string>
+    <string name="settings_about_version">Atlas %1$s</string>
+    <string name="about_source_openfreemap">OpenFreeMap &amp; OpenStreetMap contributors (basemap tiles)</string>
+    <string name="about_source_usgs">USGS Earthquake Hazards Program (real-time earthquakes)</string>
+    <string name="about_source_firms">NASA FIRMS (active wildfire detections)</string>
+    <string name="about_source_gdacs">GDACS (global disaster alerts)</string>
+    <string name="about_source_nws">NOAA / National Weather Service (US weather alerts)</string>
+    <string name="about_source_ioda">IODA / Georgia Tech Internet Intelligence Lab (internet outages)</string>
+    <string name="about_source_ucdp">UCDP / Uppsala University (conflict events, awaiting access)</string>
+    <string name="about_source_gdelt">GDELT DOC 2.0 &amp; RSS publishers (BBC, Al Jazeera, NPR)</string>
+    <string name="about_source_frankfurter">ECB / Frankfurter (delayed FX reference rates)</string>
+    <string name="about_source_fred">FRED / Federal Reserve Bank of St. Louis (delayed macro, commodities &amp; indices)</string>
+    <string name="debug_overlay_label">DEBUG: %1$s | %2$s</string>
 </resources>

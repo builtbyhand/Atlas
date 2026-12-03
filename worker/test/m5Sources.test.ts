@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { normalizeUcdpEvents, UCDP_SAMPLE_FALLBACK } from "../src/conflict";
+import { normalizeUcdpEvents } from "../src/conflict";
 import { DEFAULT_FRED_SERIES, parseFrankfurterRange, parseFredCsv } from "../src/markets";
 import { normalizeIodaAlerts } from "../src/outages";
 import worker, {
@@ -63,11 +63,24 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
     expect(first.properties.severity).toBe(4);
   });
 
-  it("normalizes UCDP sample fallback and serves /v1/markets, /v1/layers/conflict, /v1/layers/outages", async () => {
-    const sample = normalizeUcdpEvents(UCDP_SAMPLE_FALLBACK, true);
-    expect(sample.features).toHaveLength(2);
-    expect(sample.features[0].properties.layer).toBe("conflict");
-    expect(sample.features[0].properties.source).toBe("UCDP (Sample)");
+  it("returns empty conflict layer when UCDP_ACCESS_TOKEN is unset and serves /v1/markets & /v1/layers/outages", async () => {
+    const parsed = normalizeUcdpEvents({
+      Result: [
+        {
+          id: 1,
+          latitude: 48.57,
+          longitude: 37.99,
+          date_start: "2026-11-15",
+          country: "Ukraine",
+          side_a: "Government of Ukraine",
+          side_b: "Russian Forces",
+          best: 24,
+        },
+      ],
+    });
+    expect(parsed.features).toHaveLength(1);
+    expect(parsed.features[0].properties.layer).toBe("conflict");
+    expect(parsed.features[0].properties.source).toBe("UCDP");
 
     const kv = makeMockKv();
     const env: Env = { ATLAS_KV: kv };
@@ -112,6 +125,8 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
       env,
     );
     expect(conflictRes.status).toBe(200);
+    const conflictBody = (await conflictRes.json()) as { features: unknown[] };
+    expect(conflictBody.features).toHaveLength(0);
 
     const outagesRes = await worker.fetch(
       new Request("https://atlas.example/v1/layers/outages"),

@@ -13,6 +13,8 @@ import com.mizan.atlas.data.repository.DefaultNewsRepository
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.MarketsRepository
 import com.mizan.atlas.data.repository.NewsRepository
+import com.mizan.atlas.data.settings.DataStoreSettingsRepository
+import com.mizan.atlas.data.settings.SettingsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -96,4 +98,10 @@ abstract class RepositoryModule {
     abstract fun bindMarketsRepository(
         impl: DefaultMarketsRepository,
     ): MarketsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSettingsRepository(
+        impl: DataStoreSettingsRepository,
+    ): SettingsRepository
 }

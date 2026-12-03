@@ -1,4 +1,4 @@
-import { normalizeUcdpEvents, UCDP_GED_URL, UCDP_SAMPLE_FALLBACK } from "./conflict";
+import { normalizeUcdpEvents, UCDP_GED_URL } from "./conflict";
 import { normalizeGdacsRss } from "./disasters";
 import {
   type AtlasFeatureCollection,
@@ -293,8 +293,13 @@ export async function pollConflictToKv(env: Env, fetcher: typeof fetch = fetch):
   const token = env.UCDP_ACCESS_TOKEN?.trim();
   let collection: AtlasFeatureCollection;
   if (!token) {
-    console.warn("[cron:conflict] UCDP_ACCESS_TOKEN not configured; storing sample fallback");
-    collection = normalizeUcdpEvents(UCDP_SAMPLE_FALLBACK, true);
+    console.warn("[cron:conflict] UCDP_ACCESS_TOKEN not configured; storing empty layer (awaiting access)");
+    collection = {
+      type: "FeatureCollection",
+      maxFeatures: MAX_FEATURES_PER_RESPONSE,
+      truncated: false,
+      features: [],
+    };
   } else {
     try {
       const response = await fetcher(UCDP_GED_URL, {

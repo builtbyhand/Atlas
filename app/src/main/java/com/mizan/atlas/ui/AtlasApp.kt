@@ -41,11 +41,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.ui.alerts.AlertsScreen
 import com.mizan.atlas.ui.feed.FeedScreen
 import com.mizan.atlas.ui.map.MapScreen
 import com.mizan.atlas.ui.markets.MarketsScreen
+import com.mizan.atlas.ui.settings.SettingsScreen
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.Motion
@@ -82,7 +84,10 @@ private val topLevelDestinations = listOf(
 )
 
 @Composable
-fun AtlasApp(modifier: Modifier = Modifier) {
+fun AtlasApp(
+    showDebugOverlay: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -136,13 +141,36 @@ fun AtlasApp(modifier: Modifier = Modifier) {
                     AlertsScreen()
                 }
                 composable<SettingsRoute> {
-                    DestinationShell(
-                        title = stringResource(R.string.nav_settings),
-                        detail = stringResource(R.string.shell_settings_placeholder),
-                        constrainWidth = true,
-                    )
+                    SettingsScreen()
                 }
             }
+        }
+    }
+    if (showDebugOverlay) {
+        DebugDiagnosticsOverlay()
+    }
+}
+
+@Composable
+private fun DebugDiagnosticsOverlay() {
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .safeDrawingPadding()
+                .padding(AtlasSpacing.sm),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.debug_overlay_label,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.ATLAS_API_BASE_URL.removePrefix("https://"),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = AtlasSpacing.xs, vertical = AtlasSpacing.xxs),
+            )
         }
     }
 }

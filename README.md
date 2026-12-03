@@ -30,6 +30,10 @@ Native Android global situational-awareness app (`com.mizan.atlas`) with a TypeS
 ./gradlew :app:assembleDebug -PATLAS_API_BASE_URL=https://atlas-api.<your-subdomain>.workers.dev
 ```
 
+### Signed Release Builds & Baseline Profiles (M7)
+- **Release signing:** Add `keystore.properties` in the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or export `ATLAS_KEYSTORE_PATH`, `ATLAS_KEYSTORE_PASSWORD`, `ATLAS_KEY_ALIAS`, `ATLAS_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`. Fresh clones without a keystore fall back to debug signing.
+- **Macrobenchmarks & Baseline Profiles:** Run on a physical device with `./gradlew :benchmark:connectedBenchmarkAndroidTest`. Static startup rules ship in `app/src/main/baseline-prof.txt`.
+
 ### Cloudflare Worker (Local & Deploy)
 ```bash
 cd worker

@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -82,15 +83,22 @@ fun MapScreen(
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
     MapScreenContent(
         uiState = uiState,
         isTabletopPosture = isTabletopPosture,
-        onToggleLayer = viewModel::toggleLayer,
+        onToggleLayer = { layer ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.toggleLayer(layer)
+        },
         onOpenLayerSheet = { viewModel.setLayerSheetOpen(true) },
         onCloseLayerSheet = { viewModel.setLayerSheetOpen(false) },
         onToggleLegend = viewModel::toggleLegend,
         onRefresh = { viewModel.refresh(force = true) },
-        onSelectFeature = viewModel::selectFeature,
+        onSelectFeature = { id ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.selectFeature(id)
+        },
         onClearSelection = viewModel::clearSelection,
         onCameraIdle = viewModel::onCameraIdle,
         onFlyToConsumed = viewModel::consumeFlyTo,
@@ -236,6 +244,26 @@ private fun MapCanvasBox(
             onRefresh = onRefresh,
             modifier = Modifier.align(Alignment.TopStart),
         )
+
+        val conflictAwaitingAccess = MapLayer.CONFLICT in uiState.enabledLayers &&
+            uiState.features.none { it.layer == MapLayer.CONFLICT.id }
+        if (conflictAwaitingAccess) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .safeDrawingPadding()
+                    .padding(AtlasSpacing.md),
+            ) {
+                Text(
+                    text = stringResource(R.string.map_conflict_awaiting_access),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
+                )
+            }
+        }
 
         SmallFloatingActionButton(
             onClick = onResetNorth,
