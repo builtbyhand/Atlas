@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -267,6 +269,8 @@ private fun MapCanvasBox(
 
         SmallFloatingActionButton(
             onClick = onResetNorth,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .safeDrawingPadding()
@@ -484,6 +488,7 @@ private fun LayerSheetContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeverityLegendCard(modifier: Modifier = Modifier) {
     Surface(
@@ -492,13 +497,59 @@ private fun SeverityLegendCard(modifier: Modifier = Modifier) {
         tonalElevation = AtlasSpacing.paneTonalElevation,
         modifier = modifier,
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
         ) {
-            for (level in 0..4) {
-                SeverityBadge(severity = level)
+            Text(
+                text = stringResource(R.string.map_legend_layers),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xxs),
+            ) {
+                MapLayer.entries.forEach { layer ->
+                    val swatchColor = when (layer) {
+                        MapLayer.EARTHQUAKES -> AtlasColors.LayerEarthquake
+                        MapLayer.WILDFIRES -> AtlasColors.LayerWildfire
+                        MapLayer.DISASTERS -> AtlasColors.LayerDisaster
+                        MapLayer.WEATHER_ALERTS -> AtlasColors.LayerWeatherAlert
+                        MapLayer.CONFLICT -> AtlasColors.LayerConflict
+                        MapLayer.OUTAGES -> AtlasColors.LayerOutage
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xxs),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(AtlasSpacing.xs)
+                                .clip(CircleShape)
+                                .background(swatchColor),
+                        )
+                        Text(
+                            text = stringResource(layer.labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                text = stringResource(R.string.map_legend_severity),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xxs),
+            ) {
+                for (level in 0..4) {
+                    SeverityBadge(severity = level)
+                }
             }
         }
     }

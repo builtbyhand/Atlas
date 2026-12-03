@@ -41,12 +41,41 @@ object AtlasColors {
     val Severity3 = Color(0xFFE06324)
     val Severity4 = Color(0xFFD93636)
 
-    val LayerEarthquakeStroke = Color(0xFFFFFFFF)
-    val LayerWildfireStroke = Color(0xFFFFD54F)
-    val LayerDisasterStroke = Color(0xFF0B0E11)
-    val LayerWeatherAlertStroke = Color(0xFF90CAF9)
-    val LayerConflictStroke = Color(0xFFCE93D8)
-    val LayerOutageStroke = Color(0xFF80CBC4)
+    val LayerEarthquake = Color(0xFF38BDF8)
+    val LayerWildfire = Color(0xFFFB923C)
+    val LayerDisaster = Color(0xFFF43F5E)
+    val LayerWeatherAlert = Color(0xFF6366F1)
+    val LayerConflict = Color(0xFFD946EF)
+    val LayerOutage = Color(0xFF14B8A6)
+
+    val LayerEarthquakeStroke = Color(0xFF38BDF8)
+    val LayerWildfireStroke = Color(0xFFFB923C)
+    val LayerDisasterStroke = Color(0xFFF43F5E)
+    val LayerWeatherAlertStroke = Color(0xFF6366F1)
+    val LayerConflictStroke = Color(0xFFD946EF)
+    val LayerOutageStroke = Color(0xFF14B8A6)
+
+    val DarkPrimaryContainer = Color(0xFF15385C)
+    val DarkOnPrimaryContainer = Color(0xFFD6E9FF)
+    val DarkSecondary = Color(0xFF7DD3FC)
+    val DarkOnSecondary = Color(0xFF06202E)
+    val DarkSecondaryContainer = Color(0xFF1C2B3A)
+    val DarkOnSecondaryContainer = Color(0xFFD7E6F5)
+    val DarkTertiary = Color(0xFF2DD4BF)
+    val DarkOnTertiary = Color(0xFF042420)
+    val DarkTertiaryContainer = Color(0xFF133834)
+    val DarkOnTertiaryContainer = Color(0xFFCCFBF1)
+
+    val LightPrimaryContainer = Color(0xFFD8E6FF)
+    val LightOnPrimaryContainer = Color(0xFF001C4D)
+    val LightSecondary = Color(0xFF2B5B84)
+    val LightOnSecondary = Color(0xFFFFFFFF)
+    val LightSecondaryContainer = Color(0xFFDCE7F3)
+    val LightOnSecondaryContainer = Color(0xFF102438)
+    val LightTertiary = Color(0xFF0F766E)
+    val LightOnTertiary = Color(0xFFFFFFFF)
+    val LightTertiaryContainer = Color(0xFFCCFBF1)
+    val LightOnTertiaryContainer = Color(0xFF042F2E)
 
     fun severityColor(level: Int): Color = when (level.coerceIn(0, 4)) {
         0 -> Severity0
@@ -92,29 +121,67 @@ val AtlasShapes = Shapes(
 val AtlasDarkColorScheme = darkColorScheme(
     primary = AtlasColors.DarkPrimary,
     onPrimary = AtlasColors.DarkOnPrimary,
+    primaryContainer = AtlasColors.DarkPrimaryContainer,
+    onPrimaryContainer = AtlasColors.DarkOnPrimaryContainer,
+    secondary = AtlasColors.DarkSecondary,
+    onSecondary = AtlasColors.DarkOnSecondary,
+    secondaryContainer = AtlasColors.DarkSecondaryContainer,
+    onSecondaryContainer = AtlasColors.DarkOnSecondaryContainer,
+    tertiary = AtlasColors.DarkTertiary,
+    onTertiary = AtlasColors.DarkOnTertiary,
+    tertiaryContainer = AtlasColors.DarkTertiaryContainer,
+    onTertiaryContainer = AtlasColors.DarkOnTertiaryContainer,
     background = AtlasColors.DarkBackground,
     onBackground = AtlasColors.DarkOnSurface,
     surface = AtlasColors.DarkSurface,
     onSurface = AtlasColors.DarkOnSurface,
     surfaceVariant = AtlasColors.DarkSurfaceVariant,
     onSurfaceVariant = AtlasColors.DarkOnSurfaceVariant,
+    surfaceTint = AtlasColors.DarkPrimary,
+    surfaceContainerLowest = Color(0xFF080A0D),
+    surfaceContainerLow = AtlasColors.DarkSurface,
+    surfaceContainer = Color(0xFF161B22),
+    surfaceContainerHigh = AtlasColors.DarkSurfaceVariant,
+    surfaceContainerHighest = Color(0xFF212934),
     outline = AtlasColors.DarkOutline,
+    outlineVariant = Color(0xFF212832),
     error = AtlasColors.Severity4,
     onError = Color.White,
+    errorContainer = Color(0xFF4A151B),
+    onErrorContainer = Color(0xFFFFDADA),
 )
 
 val AtlasLightColorScheme = lightColorScheme(
     primary = AtlasColors.LightPrimary,
     onPrimary = AtlasColors.LightOnPrimary,
+    primaryContainer = AtlasColors.LightPrimaryContainer,
+    onPrimaryContainer = AtlasColors.LightOnPrimaryContainer,
+    secondary = AtlasColors.LightSecondary,
+    onSecondary = AtlasColors.LightOnSecondary,
+    secondaryContainer = AtlasColors.LightSecondaryContainer,
+    onSecondaryContainer = AtlasColors.LightOnSecondaryContainer,
+    tertiary = AtlasColors.LightTertiary,
+    onTertiary = AtlasColors.LightOnTertiary,
+    tertiaryContainer = AtlasColors.LightTertiaryContainer,
+    onTertiaryContainer = AtlasColors.LightOnTertiaryContainer,
     background = AtlasColors.LightBackground,
     onBackground = AtlasColors.LightOnSurface,
     surface = AtlasColors.LightSurface,
     onSurface = AtlasColors.LightOnSurface,
     surfaceVariant = AtlasColors.LightSurfaceVariant,
     onSurfaceVariant = AtlasColors.LightOnSurfaceVariant,
+    surfaceTint = AtlasColors.LightPrimary,
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F9FB),
+    surfaceContainer = Color(0xFFF0F4F8),
+    surfaceContainerHigh = AtlasColors.LightSurfaceVariant,
+    surfaceContainerHighest = Color(0xFFE1E8F0),
     outline = AtlasColors.LightOutline,
+    outlineVariant = Color(0xFFDCE2E9),
     error = AtlasColors.Severity4,
     onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
 )
 
 @OptIn(ExperimentalTextApi::class)

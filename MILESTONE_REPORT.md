@@ -1,5 +1,45 @@
 # Milestone Report
 
+## Map Visual Clarity, Basemap Contrast & Material Theme Polish
+
+### 1. Root Cause of Missing Markers & Diagnostic Findings
+- **Confirmed on device:** Map markers and clusters now render after commit `946ba90`.
+- **Root causes fixed in `946ba90`:**
+  1. `Expression.match` on `"severity"` in `ensureUnclusteredLayerFor` (which required exact type/label equality and could fall back to MapLibre's default `#000000` black circles on mismatch/missing property) — replaced with `Expression.step` over `Expression.coalesce(Expression.toNumber(Expression.get("severity")), Expression.literal(0))` plus safe visible scalar defaults (`AtlasColors.DarkPrimary`, `6f`).
+  2. Missing `text-font` on cluster-count `SymbolLayer`s against OpenFreeMap's `fonts/{fontstack}/{range}.pbf` — fixed by setting `PropertyFactory.textFont(arrayOf("Noto Sans Regular"))`.
+- **What each diagnostic change reveals (in `MapLibreView.kt`, preserved in release via `proguard-rules.pro`):**
+  - `try/catch` around `ensureAllMapLayers(style)` + `Log.e("AtlasMap", ...)` + `style.sources.size` / `style.layers.size` log: proves whether custom sources (`6` layer sources + `atlas-selected-source`) and layers (`31` layers) were added without throwing.
+  - Per-layer `setGeoJson` log (`layer`, `enabled`, `count`, `sourcePresent`): confirms non-empty FeatureCollections are bound to existing sources.
+  - `MapView` listeners (`onDidFailLoadingMap`, `onDidFinishLoadingStyle`, `onDidFinishRenderingMap`, `onShaderCompileFailed`, `onStyleImageMissing`): surfaces style/tile network failures, GPU shader compile errors, or missing sprites/glyphs. *(Device Logcat output was not captured in this environment; user confirmed markers render on device.)*
+
+### 2. Visual Distinction, Non-Severity Clusters & Legend (`MapLayerStyling.kt`, `Tokens.kt`, `MapScreen.kt`)
+- **Clusters colored strictly by layer (never severity):**
+  - `EARTHQUAKES`: Sky Cyan (`#38BDF8`)
+  - `WILDFIRES`: Warm Amber/Flame (`#FB923C`)
+  - `DISASTERS`: Coral/Crimson (`#F43F5E`)
+  - `WEATHER_ALERTS`: Cobalt/Indigo (`#6366F1`)
+  - `CONFLICT`: Magenta (`#D946EF`)
+  - `OUTAGES`: Teal (`#14B8A6`)
+  - Cluster radius encodes count band (`>=50`: `22f`, `10..49`: `18f`, `<10`: `15f`).
+- **Individual points:** Keep severity fill (`Severity0`–`Severity4`) and severity-scaled radius, surrounded by a `2.25`–`2.5f` ring in their layer's color family.
+- **Legend (`SeverityLegendCard` in `MapScreen.kt`):** Explains both layer color swatches (`Clusters & rings = layer color`) and dot severity (`Dot fill = severity (S0–S4)`).
+
+### 3. Dark & Light Basemap Contrast (`MapLayerStyling.kt`)
+- Inspected `fixtures/openfreemap_dark.json` (`background`: `rgb(12,12,12)`, `water`: `rgb(27,27,29)`, `place_country_*`: `rgb(101,101,101)`).
+- Added `applyBasemapContrast(style, darkTheme)`:
+  - **Dark:** Lifts `background` land to `#182028`, deepens `water` to `#0A1118` and `waterway` to `#101D2A`, lifts `boundary_country_*` to `#4D5F70`, and lifts `place_country_*` labels to `#D5DEE8` with `#0A1118` halo.
+  - **Light (`positron`):** Keeps high-contrast land/water and sharpens `label_country_1..3` to `#111827` with white halo.
+
+### 4. Explicit Material 3 Colour Roles (`Tokens.kt`, `AtlasApp.kt`, `MapScreen.kt`)
+- Explicitly populated `primaryContainer`, `onPrimaryContainer`, `secondary`, `onSecondary`, `secondaryContainer`, `onSecondaryContainer`, `tertiary`, `onTertiary`, `tertiaryContainer`, `onTertiaryContainer`, `surfaceTint`, `surfaceContainerLowest..Highest`, `outlineVariant`, `errorContainer`, and `onErrorContainer` in both `AtlasDarkColorScheme` and `AtlasLightColorScheme`.
+- Explicitly styled `NavigationSuiteDefaults.colors(...)` / `NavigationSuiteDefaults.itemColors(...)` (selected indicator = `primaryContainer`) in `AtlasApp.kt` and `SmallFloatingActionButton` (`primaryContainer` / `onPrimaryContainer`) in `MapScreen.kt`.
+
+### 5. Cluster Tap & Single-Dot Tap
+- `classifyMapTap` in `MapLibreView.kt` routes `point_count` hits to `MapTapAction.ZoomCluster` (`zoom + 2.0`, capped at `14.0`) and unclustered `id` hits to `MapTapAction.OpenFeature(id)` (opening the detail sheet).
+- Verified via JVM unit test (`MapTapClassificationTest`); **unverified at runtime on a physical device**.
+
+---
+
 ## Map Rendering Diagnostics & Defensive Fixes (Awaiting Real-Device Verification)
 
 > **Status:** Diagnostics and defensive fixes added in `MapLibreView.kt` and `proguard-rules.pro`. **Not claimed fixed** — awaiting real-device Logcat (`adb logcat -s AtlasMap`) and visual verification.

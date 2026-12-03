@@ -15,6 +15,8 @@
     <string name="layer_outages">Internet outages</string>
     <string name="map_layers_button">Layers</string>
     <string name="map_legend_title">Legend</string>
+    <string name="map_legend_layers">Clusters &amp; rings = layer color</string>
+    <string name="map_legend_severity">Dot fill = severity (S0–S4)</string>
     <string name="map_refreshing">Refreshing…</string>
     <string name="map_not_synced">Not synced</string>
     <string name="map_reset_north">Reset north</string>

@@ -19,9 +19,13 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,8 +100,17 @@ fun AtlasApp(
     val foldPosture = rememberFoldPosture()
     val destinationItems = topLevelDestinations.map { it to stringResource(it.labelRes) }
 
+    val navItemColors = atlasNavItemColors()
     NavigationSuiteScaffold(
         modifier = modifier.fillMaxSize(),
+        navigationSuiteColors = NavigationSuiteDefaults.colors(
+            navigationBarContainerColor = MaterialTheme.colorScheme.surface,
+            navigationBarContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationRailContainerColor = MaterialTheme.colorScheme.surface,
+            navigationRailContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationDrawerContainerColor = MaterialTheme.colorScheme.surface,
+            navigationDrawerContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
         navigationSuiteItems = {
             destinationItems.forEach { (destination, label) ->
                 val selected = currentDestination?.hasRoute(destination.route::class) == true
@@ -114,6 +127,7 @@ fun AtlasApp(
                     },
                     icon = { Icon(imageVector = destination.icon, contentDescription = label) },
                     label = { Text(text = label) },
+                    colors = navItemColors,
                 )
             }
         },
@@ -150,6 +164,31 @@ fun AtlasApp(
         DebugDiagnosticsOverlay()
     }
 }
+
+@Composable
+private fun atlasNavItemColors() = NavigationSuiteDefaults.itemColors(
+    navigationBarItemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+    navigationRailItemColors = NavigationRailItemDefaults.colors(
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.primary,
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+    navigationDrawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ),
+)
 
 @Composable
 private fun DebugDiagnosticsOverlay() {
