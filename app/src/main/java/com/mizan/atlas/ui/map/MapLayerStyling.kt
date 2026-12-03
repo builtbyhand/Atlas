@@ -32,6 +32,7 @@ internal data class LayerVisualSpec(
     val strokeWidth: Float,
     val radiusOffset: Float,
     val baseOpacity: Float,
+    val clusterOffset: Pair<Float, Float>,
 )
 
 internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
@@ -41,6 +42,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.25f,
         radiusOffset = 0f,
         baseOpacity = 1.0f,
+        clusterOffset = 0f to -14f,
     )
     MapLayer.WILDFIRES -> LayerVisualSpec(
         clusterColor = AtlasColors.LayerWildfire.toArgb(),
@@ -48,6 +50,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.25f,
         radiusOffset = -0.5f,
         baseOpacity = 0.95f,
+        clusterOffset = 12f to -7f,
     )
     MapLayer.DISASTERS -> LayerVisualSpec(
         clusterColor = AtlasColors.LayerDisaster.toArgb(),
@@ -55,6 +58,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.5f,
         radiusOffset = 2f,
         baseOpacity = 1.0f,
+        clusterOffset = 12f to 7f,
     )
     MapLayer.WEATHER_ALERTS -> LayerVisualSpec(
         clusterColor = AtlasColors.LayerWeatherAlert.toArgb(),
@@ -62,6 +66,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.25f,
         radiusOffset = 1f,
         baseOpacity = 0.88f,
+        clusterOffset = 0f to 14f,
     )
     MapLayer.CONFLICT -> LayerVisualSpec(
         clusterColor = AtlasColors.LayerConflict.toArgb(),
@@ -69,6 +74,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.25f,
         radiusOffset = 0.5f,
         baseOpacity = 0.92f,
+        clusterOffset = -12f to 7f,
     )
     MapLayer.OUTAGES -> LayerVisualSpec(
         clusterColor = AtlasColors.LayerOutage.toArgb(),
@@ -76,6 +82,7 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         strokeWidth = 2.25f,
         radiusOffset = 0f,
         baseOpacity = 0.92f,
+        clusterOffset = -12f to -7f,
     )
 }
 
@@ -173,6 +180,7 @@ internal fun ensureAllMapLayers(style: Style) {
 
 private fun ensureClusterLayersFor(style: Style, mapLayer: MapLayer, srcId: String) {
     val spec = visualSpecFor(mapLayer)
+    val clusterTranslate = arrayOf(spec.clusterOffset.first, spec.clusterOffset.second)
     val clusterBands = listOf(50 to 22f, 10 to 18f, 0 to 15f)
 
     clusterBands.forEachIndexed { index, (minCount, radius) ->
@@ -184,6 +192,7 @@ private fun ensureClusterLayersFor(style: Style, mapLayer: MapLayer, srcId: Stri
                 PropertyFactory.circleRadius(radius),
                 PropertyFactory.circleStrokeColor(Color.parseColor("#0B0E11")),
                 PropertyFactory.circleStrokeWidth(2f),
+                PropertyFactory.circleTranslate(clusterTranslate),
             )
             val pointCount = Expression.toNumber(Expression.get("point_count"))
             val filter = if (index == 0) {
@@ -211,6 +220,7 @@ private fun ensureClusterLayersFor(style: Style, mapLayer: MapLayer, srcId: Stri
             PropertyFactory.textColor(Color.WHITE),
             PropertyFactory.textHaloColor(Color.parseColor("#0B0E11")),
             PropertyFactory.textHaloWidth(1.2f),
+            PropertyFactory.textTranslate(clusterTranslate),
             PropertyFactory.textIgnorePlacement(true),
             PropertyFactory.textAllowOverlap(true),
         )

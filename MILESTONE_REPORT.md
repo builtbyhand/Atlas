@@ -20,11 +20,11 @@
 - Replaced threshold `FilterChip`s with `SingleChoiceSegmentedButtonRow` + `SegmentedButton` (`primaryContainer` / `onPrimaryContainer` active highlight).
 - Replaced `-` / `+` quiet hours buttons with `QuietHourPickerRow` (`48.dp` min touch target) opening Material 3 `TimePicker` dialogs (`QuietHourTimePickerDialog`).
 
-### 4. Map: Overlapping Multi-Layer Clusters (Awaiting Decision — Not Implemented)
-- **Option A — Single unified clustered GeoJSON source across all enabled layers:** Combine enabled `MapFeature`s into one clustered `GeoJsonSource`, render neutral/multi-layer cluster circles + count, and color only individual unclustered points by layer/severity.
-  - *Trade-offs:* Eliminates overlapping clusters across layers and keeps world zoom clean; loses per-layer cluster color identity when multiple layers are active in the same region, and updates the full combined collection when one layer changes.
-- **Option B — Keep per-layer clustered sources with small per-layer `circleTranslate` offsets (or priority-ordered display):** Retain 6 independent `GeoJsonSource`s so clusters keep their layer color family, and offset each layer's cluster circles slightly in screen space.
-  - *Trade-offs:* Preserves per-layer cluster color identity and independent per-layer `setGeoJson` updates; introduces slight centroid offset at low zoom and can still feel busy if all 6 layers are enabled in dense regions.
+### 4. Map: Overlapping Multi-Layer Clusters — **Option B Implemented (Unverified at Runtime)**
+- **Decision:** User selected **Option B** (per-layer clustered sources with screen-space offsets).
+- **Implementation (`MapLayerStyling.kt`, `MapTapClassificationTest.kt`):**
+  - Added distinct `clusterOffset` coordinates (`14dp` hexagonal ring) to `visualSpecFor(layer)` and applied `PropertyFactory.circleTranslate` to `atlas-cluster-*` and `PropertyFactory.textTranslate` to `atlas-cluster-count-*` so each layer's cluster circle and count label offset together without losing per-layer color identity.
+  - Verified all 6 layers have distinct `clusterOffset` and `clusterColor` values in `MapTapClassificationTest`.
 - **Legend:** `SeverityLegendCard` in `MapScreen.kt` (opened via the `Legend` chip) displays both the 6 layer swatches (`Clusters & rings = layer color`) and `S0`–`S4` badges (`Dot fill = severity (S0–S4)`).
 
 ---

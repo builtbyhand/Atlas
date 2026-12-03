@@ -40,4 +40,11 @@ class MapTapClassificationTest {
             assertEquals(scheme.primary, scheme.surfaceTint)
         }
     }
+
+    @Test
+    fun allMapLayers_haveDistinctClusterOffsetsAndClusterColors() {
+        val specs = MapLayer.entries.map { visualSpecFor(it) }
+        assertEquals(MapLayer.entries.size, specs.map { it.clusterOffset }.toSet().size)
+        assertEquals(MapLayer.entries.size, specs.map { it.clusterColor }.toSet().size)
+    }
 }
