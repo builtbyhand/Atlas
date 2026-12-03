@@ -1,5 +1,106 @@
 # Milestone Report
 
+## M7 Polish, Release & M5 Fixes (Commit `a3b74a2`, M6 skipped as requested)
+
+### 1. M5 Fixes Completed
+- **No Sample/Fixture Conflict Data (`worker/src/index.ts`, `worker/test/m5Sources.test.ts`):**
+  - Updated `pollConflictToKv` so that when `UCDP_ACCESS_TOKEN` is unset, it stores an empty `AtlasFeatureCollection` (`features: []`) instead of serving sample/fixture conflict events.
+  - Redeployed the Worker (`atlas-api.mizanmuhammad20.workers.dev`) with `keep_bindings: ["secret_text"]` and deleted the stale `layer:conflict` KV entry.
+  - In the Android app (`MapScreen.kt`, `strings.xml`), enabling `MapLayer.CONFLICT` while `conflict` has 0 features shows a visible `"Conflict layer: awaiting UCDP API access"` banner.
+- **FRED Endpoint Documentation & Source Credits (`DECISIONS.md`, `ATTRIBUTION.md`, About screen):**
+  - Documented in `DECISIONS.md` why `fredgraph.csv` (the public FRED CSV download endpoint) is retained without an API key, alongside the empty `conflict` layer decision.
+  - Added source credits for **FRED**, **ECB / Frankfurter**, **IODA (Georgia Tech)**, and **UCDP (Uppsala University)** (plus OpenFreeMap/OSM, USGS, NASA FIRMS, GDACS, NWS, GDELT, RSS) to `ATTRIBUTION.md` and the in-app **Settings → About & Attributions** card.
+
+### 2. Live Cloudflare Logs & Endpoint Check (12h Observability Audit)
+Checked `atlas-api.mizanmuhammad20.workers.dev` via `curl` and the Cloudflare Workers Observability API across all 5 cron triggers (41 runs over 12 hours):
+- **`exceededCpu`: 0**, **`errors`: 0** across all 41 cron runs:
+  - `*/15 * * * *` (Earthquakes + Outages on `:00`/`:30`): `count=12, exceededCpu=0, errors=0, minCpuMs=8, maxCpuMs=21`
+  - `12,42 * * * *` (Wildfires): `count=6, exceededCpu=0, errors=0, minCpuMs=1, maxCpuMs=10`
+  - `10,40 * * * *` (GDACS Disasters + UCDP Conflict every 6h): `count=6, exceededCpu=0, errors=0, minCpuMs=4, maxCpuMs=5`
+  - `5,20,35,50 * * * *` (Weather Alerts + Markets on `:05`/`:35`): `count=11, exceededCpu=0, errors=0, minCpuMs=7, maxCpuMs=19`
+  - `25,55 * * * *` (News): `count=6, exceededCpu=0, errors=0, minCpuMs=17, maxCpuMs=39`
+- **Live Endpoints Verified (`curl`):**
+  - `GET /v1/manifest`: `earthquakes: 258` (`03:15:25Z`), `wildfires: 45` (`02:43:00Z`), `disasters: 143` (`03:10:17Z`), `weather_alerts: 17` (`03:05:47Z`), `outages: 0` (`updatedAt: null`, `GET /v1/layers/outages` returned `features: []` because no active IODA outage alerts were returned).
+  - `GET /v1/markets`: populated (`USD/EUR: 0.92115`, `updatedAt: 2026-12-03T03:05:46Z`).
+
+### 3. `PROJECT_BRIEF.md` Gap Audit (Pre-M7 Baseline & Post-M7 Status)
+| Area | Status | Notes |
+| --- | --- | --- |
+| **M0–M5 Core** (`Map`, `Feed`, `Markets`, `Alerts`, Worker, KV, Room, Ktor, Detekt) | **Done** | 6 map layers, 13 RSS + GDELT feed with list-detail & Custom Tabs, Frankfurter + FRED markets + Vico sparklines (`Delayed` badge), WorkManager local notifications with local-time quiet hours. |
+| **M6** (Live flights & ships) | **Skipped** | Skipped per user instruction. |
+| **M7 Settings Screen & About** | **Done** | `SettingsScreen` + `SettingsViewModel` + `DataStoreSettingsRepository` (`ThemePreference` System/Dark/Light, `UnitsPreference` Metric/Imperial, Data saver, Debug-only diagnostics overlay toggle, About & attributions card). |
+| **M7 Theme Wiring** | **Done** | `MainActivity.kt` observes `SettingsRepository.settings` and passes `darkTheme` to `AtlasTheme`. |
+| **M7 Haptics** | **Done** | `MapScreen.kt` triggers `LocalHapticFeedback` (`TextHandleMove`) on layer toggle and feature selection. |
+| **M7 Baseline Profiles** | **Done** | `app/src/main/baseline-prof.txt` added + `:benchmark` module compiles; **on-device profile generation/benchmark unverified at runtime** (no device attached). |
+| **M7 Release Signing** | **Done** | `app/build.gradle.kts` `signingConfigs.release` reads `keystore.properties` or `ATLAS_KEYSTORE_*` env vars (falls back to `debug` signing when absent); documented in `README.md`. |
+| **M7 Tests & Verification** | **Done (JVM/Compile)** | `SettingsViewModelTest` (JVM) + `SettingsScreenResponsiveTest` (compiled); **instrumented UI tests & animations unverified at runtime**. |
+
+### 4. Exact Verification Commands & Outputs
+- **Worker (`cd worker && npm run typecheck && npm test`):**
+  - `5 passed (5)` test files, `23 passed (23)` tests, `0` failures.
+- **Android (`./gradlew :app:testDebugUnitTest :app:detekt :app:assembleDebug :app:assembleRelease :app:compileDebugAndroidTestKotlin :benchmark:compileDebugKotlin --rerun-tasks --console=plain`):**
+  - `BUILD SUCCESSFUL in 3m 12s` (125 actionable tasks executed, `0` errors).
+  - `:app:detekt`: passed.
+  - `:app:testDebugUnitTest`: `TOTAL: suites=11, tests=28, failures=0, errors=0, skipped=0`:
+    - `AlertEvaluatorTest`: 4 passed
+    - `EarthquakeParserTest`: 2 passed
+    - `MarketsParserTest`: 1 passed
+    - `NewsParserTest`: 3 passed
+    - `DefaultLayerRepositoryTest`: 2 passed
+    - `AlertsViewModelTest`: 1 passed
+    - `FeedViewModelTest`: 7 passed
+    - `MapViewModelTest`: 3 passed
+    - `MarketsViewModelTest`: 2 passed
+    - `SettingsViewModelTest`: 1 passed
+    - `MotionAndTokensTest`: 2 passed
+  - `:app:compileDebugAndroidTestKotlin` & `:benchmark:compileDebugKotlin`: compiled cleanly.
+- **Built APKs:**
+  - Debug APK: `app/build/outputs/apk/debug/app-debug.apk` (`74M`)
+  - Release APK: `app/build/outputs/apk/release/app-release.apk` (`51M`)
+
+### 5. Unverified at Runtime (Section 20 Disclosure)
+No physical Android device or emulator was attached in this environment, so the following are **not verified at runtime**:
+- Instrumented UI tests (`MapScreenResponsiveTest`, `FeedScreenResponsiveTest`, `MarketsScreenResponsiveTest`, `AlertsScreenResponsiveTest`, `SettingsScreenResponsiveTest`).
+- `:benchmark:connectedBenchmarkAndroidTest` and on-device Baseline Profile generation.
+- Compose animation frame timings, live MapLibre tile/marker rendering, and WorkManager background notification delivery on device.
+- Live UCDP conflict polling (currently returns empty `features: []` until `UCDP_ACCESS_TOKEN` is provisioned as a Worker secret).
+
+### 6. Whole-App Real-Device Test Checklist (End of M7)
+1. **Install Debug APK:** `adb install -r app/build/outputs/apk/debug/app-debug.apk` and launch **Atlas**.
+2. **Map (`MapScreen`):**
+   - Verify OpenFreeMap tiles load, pinch/pan works, and layer toggles (`Earthquakes`, `Wildfires`, `Disasters`, `Weather`, `Conflict`, `Outages`) trigger subtle haptic feedback.
+   - Toggle `Conflict` on and confirm the `"Conflict layer: awaiting UCDP API access"` banner appears cleanly.
+   - Tap a marker to verify the detail sheet opens and external attribution/source links open.
+3. **Feed (`FeedScreen`):**
+   - Switch regions (`Global`, `Americas`, `Europe`, `MENA`, `Asia-Pacific`), search by keyword, tap an article (detail pane on tablet / Custom Tab or detail on phone), and test pull-to-refresh + pagination.
+4. **Markets (`MarketsScreen`):**
+   - Confirm FX pairs + macro/commodity cards load, `"Delayed"` badge is visible, and Vico sparklines render without clipping.
+5. **Alerts (`AlertsScreen`):**
+   - Grant notification permission (Android 13+), toggle an alert rule, set quiet hours (test overnight wrap e.g. `22:00`–`07:00` local time), and verify WorkManager evaluation does not crash.
+6. **Settings (`SettingsScreen`):**
+   - Switch Theme (`System` → `Dark` → `Light`) and confirm immediate UI theme change + persistence across app restart.
+   - Toggle Units (`Metric` / `Imperial`), Data saver, and Debug diagnostics overlay (in debug build only); inspect the **About & Attributions** card for FRED, ECB/Frankfurter, IODA, UCDP, OpenFreeMap/OSM, USGS, FIRMS, GDACS, NWS, and GDELT credits.
+7. **Adaptive Layout & Rotation:**
+   - Rotate phone and test on a tablet/foldable or resizable emulator to confirm bottom bar ↔ navigation rail transitions and list-detail panes.
+8. **Optional Instrumented & Benchmark Runs (with device connected):**
+   - `./gradlew :app:connectedDebugAndroidTest`
+   - `./gradlew :benchmark:connectedBenchmarkAndroidTest`
+
+### 7. Bug-Report Template
+```markdown
+**Summary:** <short description>
+**APK / Commit:** <e.g. app-debug.apk @ commit a3b74a2>
+**Device & Android OS:** <e.g. Pixel 7, Android 14>
+**Screen / Tab:** <Map | Feed | Markets | Alerts | Settings>
+**Steps to Reproduce:**
+1. ...
+2. ...
+**Expected:** <what should happen>
+**Actual:** <what happened; attach logcat or screenshot>
+```
+
+---
+
 ## M5 Markets, Conflict & Outages (Commit `55824f0`)
 
 ### What Was Implemented
