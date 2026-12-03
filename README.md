@@ -30,8 +30,11 @@ Native Android global situational-awareness app (`com.mizan.atlas`) with a TypeS
 ./gradlew :app:assembleDebug -PATLAS_API_BASE_URL=https://atlas-api.<your-subdomain>.workers.dev
 ```
 
-### Signed Release Builds & Baseline Profiles (M7)
-- **Release signing:** Add `keystore.properties` in the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or export `ATLAS_KEYSTORE_PATH`, `ATLAS_KEYSTORE_PASSWORD`, `ATLAS_KEY_ALIAS`, `ATLAS_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`. Fresh clones without a keystore fall back to debug signing.
+### Signed Release Builds, Sideloading & Baseline Profiles (M7)
+- **Release signing & fallback:** By default, `./gradlew :app:assembleRelease` **falls back to debug signing when no release keystore is configured** (so fresh clones build out of the box, but the resulting `app-release.apk` is signed with the debug key and is not Play-Store-ready). To sign with a real release key, add `keystore.properties` in the repo root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or export `ATLAS_KEYSTORE_PATH`, `ATLAS_KEYSTORE_PASSWORD`, `ATLAS_KEY_ALIAS`, and `ATLAS_KEY_PASSWORD`, then run `./gradlew :app:assembleRelease`.
+- **Sideloading `app-release.apk` (`app/build/outputs/apk/release/app-release.apk`):**
+  - Via USB / ADB (with USB Debugging enabled): `adb install -r app/build/outputs/apk/release/app-release.apk` (if switching between a debug-signed and release-key-signed APK with a different signature, run `adb uninstall com.mizan.atlas` first).
+  - Directly on-device: copy `app/build/outputs/apk/release/app-release.apk` to the phone (USB / Drive / local transfer), tap it in the **Files** app, and allow **Install unknown apps** for your file manager when prompted.
 - **Macrobenchmarks & Baseline Profiles:** Run on a physical device with `./gradlew :benchmark:connectedBenchmarkAndroidTest`. Static startup rules ship in `app/src/main/baseline-prof.txt`.
 
 ### Cloudflare Worker (Local & Deploy)

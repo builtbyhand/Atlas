@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { normalizeUcdpEvents } from "../src/conflict";
 import { DEFAULT_FRED_SERIES, parseFrankfurterRange, parseFredCsv } from "../src/markets";
-import { normalizeIodaAlerts } from "../src/outages";
+import { buildIodaAlertsUrl, normalizeIodaAlerts } from "../src/outages";
 import worker, {
   type Env,
   type MarketsResponse,
@@ -53,6 +53,16 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
     expect(sp500?.points).toEqual([7800.0, 7878.0]);
   });
 
+  it("builds IODA alerts URL with 24h from/until Unix timestamps", () => {
+    const now = new Date("2026-12-03T03:30:00.000Z");
+    const url = new URL(buildIodaAlertsUrl(now));
+    const until = Number(url.searchParams.get("until"));
+    const from = Number(url.searchParams.get("from"));
+    expect(until).toBe(Math.floor(now.getTime() / 1000));
+    expect(until - from).toBe(86400);
+    expect(url.searchParams.get("limit")).toBe("50");
+  });
+
   it("normalizes IODA alerts fixture into outages GeoJSON layer", () => {
     const result = normalizeIodaAlerts(iodaFixture);
     expect(result.features.length).toBeGreaterThan(0);
@@ -85,12 +95,14 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
     const kv = makeMockKv();
     const env: Env = { ATLAS_KV: kv };
 
+    const fetchedUrls: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
       const url = typeof input === "string"
         ? input
         : input instanceof URL
           ? input.toString()
           : input.url;
+      fetchedUrls.push(url);
       if (url.includes("frankfurter.app")) {
         return new Response(
           JSON.stringify({
@@ -113,7 +125,12 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
 
     await pollMarketsToKv(env, mockFetch, new Date("2026-12-02T10:05:00.000Z"));
     await pollConflictToKv(env, mockFetch);
-    await pollOutagesToKv(env, mockFetch);
+    await pollOutagesToKv(env, mockFetch, new Date("2026-12-03T03:30:00.000Z"));
+
+    const iodaRequestUrl = fetchedUrls.find((u) => u.includes("ioda.inetintel.cc.gatech.edu"));
+    expect(iodaRequestUrl).toBeDefined();
+    expect(iodaRequestUrl).toContain("from=");
+    expect(iodaRequestUrl).toContain("until=");
 
     const marketsRes = await worker.fetch(new Request("https://atlas.example/v1/markets"), env);
     expect(marketsRes.status).toBe(200);
@@ -133,5 +150,7 @@ describe("M5 markets, conflict, and outages normalizers and endpoints", () => {
       env,
     );
     expect(outagesRes.status).toBe(200);
+    const outagesBody = (await outagesRes.json()) as { features: unknown[] };
+    expect(outagesBody.features.length).toBeGreaterThan(0);
   });
 });

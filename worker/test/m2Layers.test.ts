@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { normalizeGdacsRss } from "../src/disasters";
 import { normalizeNwsAlerts } from "../src/weatherAlerts";
-import { mapFireSeverity, normalizeFirmsCsv } from "../src/wildfires";
+import { mapFireSeverity, mergeRegionalWildfires, normalizeFirmsCsv } from "../src/wildfires";
 import worker, { type AtlasFeatureCollection, type Env } from "../src/index";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -90,5 +90,79 @@ describe("M2 layers normalizers and endpoints", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as AtlasFeatureCollection;
     expect(body.features.length).toBeGreaterThan(10);
+  });
+
+  it("retains <24h features for the polled wildfire region when FIRMS returns empty or partial swaths", () => {
+    const now = new Date("2026-12-03T03:30:00.000Z");
+    const existing: AtlasFeatureCollection["features"] = [
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-120.5, 38.5] },
+        properties: {
+          id: "firms:38.5000_-120.5000_2026-12-02_1800",
+          layer: "wildfires",
+          title: "Active fire (42.0 MW)",
+          severity: 3,
+          time: "2026-12-02T18:00:00.000Z",
+          source: "NASA FIRMS",
+          url: "https://firms.modaps.eosdis.nasa.gov/map/",
+          meta: { regionSlot: "americas", frp: 42 },
+        },
+      },
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [12.0, 42.0] },
+        properties: {
+          id: "firms:42.0000_12.0000_2026-12-03_0040",
+          layer: "wildfires",
+          title: "Active fire (15.0 MW)",
+          severity: 2,
+          time: "2026-12-03T00:40:00.000Z",
+          source: "NASA FIRMS",
+          url: "https://firms.modaps.eosdis.nasa.gov/map/",
+          meta: { regionSlot: "europe_africa", frp: 15 },
+        },
+      },
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-70.0, -10.0] },
+        properties: {
+          id: "firms:-10.0000_-70.0000_2026-12-02_0100",
+          layer: "wildfires",
+          title: "Expired fire",
+          severity: 2,
+          time: "2026-12-02T01:00:00.000Z",
+          source: "NASA FIRMS",
+          url: "https://firms.modaps.eosdis.nasa.gov/map/",
+          meta: { regionSlot: "americas", frp: 10 },
+        },
+      },
+    ];
+
+    const emptyMerged = mergeRegionalWildfires(existing, [], "americas", now, 800);
+    expect(emptyMerged.features.map((f) => f.properties.id)).toEqual([
+      "firms:38.5000_-120.5000_2026-12-02_1800",
+      "firms:42.0000_12.0000_2026-12-03_0040",
+    ]);
+
+    const partialIncoming: AtlasFeatureCollection["features"] = [
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-100.0, 20.0] },
+        properties: {
+          id: "firms:20.0000_-100.0000_2026-12-03_0200",
+          layer: "wildfires",
+          title: "Active fire (120.0 MW)",
+          severity: 4,
+          time: "2026-12-03T02:00:00.000Z",
+          source: "NASA FIRMS",
+          url: "https://firms.modaps.eosdis.nasa.gov/map/",
+          meta: { frp: 120 },
+        },
+      },
+    ];
+    const partialMerged = mergeRegionalWildfires(existing, partialIncoming, "americas", now, 800);
+    expect(partialMerged.features).toHaveLength(3);
+    expect(partialMerged.features[0].properties.id).toBe("firms:20.0000_-100.0000_2026-12-03_0200");
   });
 });

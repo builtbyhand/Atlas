@@ -155,9 +155,9 @@ export function mergeRegionalWildfires(
     byId.set(tagged.properties.id, tagged);
   }
 
+  // Retain < 24h features across all regions (including the polled slot) so an empty
+  // or partial FIRMS swath at UTC day rollover never wipes out earlier detections.
   for (const feature of existingFeatures) {
-    const existingSlot = feature.properties.meta?.regionSlot;
-    if (existingSlot === regionSlotId) continue;
     const parsedTime = Date.parse(feature.properties.time);
     if (!Number.isNaN(parsedTime) && parsedTime < cutoffMs) continue;
     if (!byId.has(feature.properties.id)) {

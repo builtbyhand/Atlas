@@ -24,7 +24,7 @@ import {
   queryNewsItems,
   type StoredNewsRecord,
 } from "./news";
-import { IODA_ALERTS_URL, normalizeIodaAlerts } from "./outages";
+import { buildIodaAlertsUrl, normalizeIodaAlerts } from "./outages";
 import { normalizeNwsAlerts } from "./weatherAlerts";
 import {
   FREE_PLAN_FIRMS_ROW_CAP,
@@ -273,10 +273,14 @@ export async function pollWeatherAlertsToKv(env: Env, fetcher: typeof fetch = fe
   );
 }
 
-export async function pollOutagesToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+export async function pollOutagesToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
   await pollLayerToKv(
     "outages",
-    IODA_ALERTS_URL,
+    buildIodaAlertsUrl(now),
     1800,
     "application/json",
     (text) => normalizeIodaAlerts(JSON.parse(text)),
@@ -651,7 +655,7 @@ export default {
     if (minute % 15 === 0) {
       tasks.push(pollEarthquakesToKv(env));
       if (minute === 0 || minute === 30) {
-        tasks.push(pollOutagesToKv(env));
+        tasks.push(pollOutagesToKv(env, fetch, scheduledDate));
       }
     }
     if (minute % 15 === 5) {

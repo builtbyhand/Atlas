@@ -4,8 +4,20 @@ import {
   MAX_FEATURES_PER_RESPONSE,
 } from "./earthquakes";
 
-export const IODA_ALERTS_URL =
-  "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts?limit=50";
+export const IODA_ALERTS_BASE_URL =
+  "https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts";
+
+export const IODA_DEFAULT_WINDOW_SECONDS = 24 * 60 * 60;
+
+export function buildIodaAlertsUrl(
+  now: Date = new Date(),
+  windowSeconds: number = IODA_DEFAULT_WINDOW_SECONDS,
+  limit = 50,
+): string {
+  const until = Math.floor(now.getTime() / 1000);
+  const from = until - windowSeconds;
+  return `${IODA_ALERTS_BASE_URL}?from=${from}&until=${until}&limit=${limit}`;
+}
 
 const COUNTRY_CENTROIDS: Record<string, [number, number]> = {
   US: [-98.5, 39.8],
@@ -38,6 +50,7 @@ interface IodaAlertRecord {
     type?: string;
     attrs?: {
       country?: string;
+      country_code?: string;
       org?: string;
     };
   };
@@ -65,7 +78,7 @@ function mapIodaLevelToSeverity(level: string | undefined): 0 | 1 | 2 | 3 | 4 {
 }
 
 function resolveOutageCoordinates(entity: IodaAlertRecord["entity"]): [number, number] | null {
-  const countryCode = entity?.attrs?.country?.trim().toUpperCase();
+  const countryCode = (entity?.attrs?.country ?? entity?.attrs?.country_code)?.trim().toUpperCase();
   if (countryCode && COUNTRY_CENTROIDS[countryCode]) {
     return COUNTRY_CENTROIDS[countryCode];
   }

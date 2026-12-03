@@ -1,5 +1,30 @@
 # Milestone Report
 
+## Pre-Device Fixes: Wildfires Retention & IODA Outages Query
+
+### 1. Wildfires Drop (`535 → 45` items, `1 ms` CPU runs)
+- **Root cause (`worker/src/wildfires.ts`):**
+  - Live `/v1/layers/wildfires` contained only `45` features, all with `regionSlot: "europe_africa"` and timestamps `00:34Z–00:47Z` (`2026-12-03`). At `01:13Z–03:13Z`, `MODIS_NRT/.../1` returned `0` rows for the other 3 regional slots (early UTC day / swath latency, yielding `1–3 ms` CPU runs), and `mergeRegionalWildfires` had `if (existingSlot === regionSlotId) continue;`, which deleted all earlier `< 24h` features for each polled region whenever FIRMS returned empty or partial swaths.
+- **Fix & Regression Test:**
+  - Updated `mergeRegionalWildfires` in `worker/src/wildfires.ts` to retain all existing `< 24h` features across all regions (including `regionSlotId`) while still pruning features `>= 24h` old and deduplicating by feature `id`.
+  - Added regression test in `worker/test/m2Layers.test.ts` verifying `< 24h` retention on empty/partial FIRMS responses and `>= 24h` pruning.
+
+### 2. Outages Never Written (`updatedAt: null`)
+- **Root cause (`worker/src/outages.ts`):**
+  - Calling `https://api.ioda.inetintel.cc.gatech.edu/v2/outages/alerts?limit=50` without `from`/`until` returned `HTTP 400 Bad Request` (`{"error":"'from' timestamp must be set"}`), confirmed in Cloudflare Observability logs (`[cron:outages] upstream HTTP 400 Bad Request`). By contrast, `fixtures/ioda_alerts.json` used a 24-hour Unix-second window (`from` / `until`, `86400s` apart). Calling live IODA with `?from=<now-86400>&until=<now>&limit=50` returned `HTTP 200 OK` with 50 alert records.
+- **Fix & Test:**
+  - Replaced static `IODA_ALERTS_URL` with `buildIodaAlertsUrl(now, 86400, 50)` in `worker/src/outages.ts`, wired `scheduledDate` into `pollOutagesToKv` in `worker/src/index.ts`, and added `attrs.country_code` fallback in `resolveOutageCoordinates`.
+  - Added URL window + `/v1/layers/outages` KV persistence tests in `worker/test/m5Sources.test.ts`.
+
+### 3. README Release Signing & Sideloading (`README.md`)
+- Documented clearly in `README.md` that `./gradlew :app:assembleRelease` falls back to debug signing when no release keystore is configured, and added ADB + on-device sideloading instructions for `app/build/outputs/apk/release/app-release.apk`.
+
+### 4. Verification & Worker Deploy
+- `cd worker && npm run typecheck && npm test`: **5 passed (5)** test files, **25 passed (25)** tests (`0` failures).
+- `cd worker && npx wrangler deploy`: deployed to `https://atlas-api.mizanmuhammad20.workers.dev` (Version ID: `f21db2a6-2782-4700-9d69-87544bfda6a6`). *Note:* Scheduled cron ticks (`:00`/`:30` for outages, `:12`/`:42` for wildfires) will populate KV on their next scheduled runs.
+
+---
+
 ## M7 Polish, Release & M5 Fixes (Commit `a3b74a2`, M6 skipped as requested)
 
 ### 1. M5 Fixes Completed
