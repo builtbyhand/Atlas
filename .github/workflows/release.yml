@@ -31,15 +31,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode optional release keystore
+      - name: Decode release keystore
         id: keystore
         env:
           ATLAS_KEYSTORE_BASE64: ${{ secrets.ATLAS_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$ATLAS_KEYSTORE_BASE64" ]; then
-            echo "$ATLAS_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.keystore"
-            echo "path=${{ runner.temp }}/release.keystore" >> "$GITHUB_OUTPUT"
+          if [ -z "$ATLAS_KEYSTORE_BASE64" ]; then
+            echo "ERROR: ATLAS_KEYSTORE_BASE64 secret is not set." >&2
+            exit 1
           fi
+          echo "$ATLAS_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "${{ runner.temp }}/release.keystore"
+          echo "path=${{ runner.temp }}/release.keystore" >> "$GITHUB_OUTPUT"
 
       - name: Run Detekt, unit tests, and build APKs
         env:
@@ -60,6 +62,16 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "dist/atlas-${TAG}-debug.apk"
           cp app/build/outputs/apk/release/app-release.apk "dist/atlas-${TAG}-release.apk"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release APK signature
+        run: |
+          TAG="${{ steps.artifacts.outputs.tag }}"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs "dist/atlas-${TAG}-release.apk" | tee /tmp/certs.txt
+          if grep -q "CN=Android Debug" /tmp/certs.txt; then
+            echo "ERROR: Release APK is signed with the debug certificate!" >&2
+            exit 1
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
