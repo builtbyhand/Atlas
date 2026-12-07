@@ -65,6 +65,7 @@ export interface Env {
   ADSB_LOL_API_KEY?: string;
   OPENSKY_CLIENT_ID?: string;
   OPENSKY_CLIENT_SECRET?: string;
+  FLIGHTS_SPIKE_SECRET?: string;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
@@ -584,6 +585,11 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/v1/flights/spike") {
+      const expectedSecret = env.FLIGHTS_SPIKE_SECRET?.trim();
+      const providedSecret = request.headers.get("x-atlas-spike-secret")?.trim();
+      if (!expectedSecret || providedSecret !== expectedSecret) {
+        return jsonResponse({ error: "unauthorized", message: "Missing or invalid spike secret" }, 401);
+      }
       const lat = Number(url.searchParams.get("lat") ?? "51.5");
       const lon = Number(url.searchParams.get("lon") ?? "-0.1");
       const rawDist = Number(url.searchParams.get("distNm") ?? "100");
@@ -591,8 +597,24 @@ export default {
       if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
         return jsonResponse({ error: "invalid_coords", message: "lat/lon out of range" }, 400);
       }
+
+      const cache = typeof caches !== "undefined" ? caches.default : null;
+      const cacheKeyUrl = new URL(url.origin + "/v1/flights/spike");
+      cacheKeyUrl.searchParams.set("lat", lat.toFixed(1));
+      cacheKeyUrl.searchParams.set("lon", lon.toFixed(1));
+      cacheKeyUrl.searchParams.set("distNm", String(Math.round(distNm)));
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: "GET" });
+      const cached = cache ? await cache.match(cacheKey) : undefined;
+      if (cached) {
+        return cached;
+      }
+
       const report = await runFlightsSpike(lat, lon, distNm, env, fetch, USER_AGENT);
-      return jsonResponse(report, 200, { "cache-control": "no-store" });
+      const response = jsonResponse(report, 200, { "cache-control": "public, max-age=30" });
+      if (cache) {
+        await cache.put(cacheKey, response.clone());
+      }
+      return response;
     }
 
     if (request.method === "GET" && url.pathname === "/v1/news") {

@@ -1,5 +1,16 @@
 # Milestone Report
 
+## M6a Flights Provider Spike (Deployed Worker Verification)
+
+- **Endpoint:** `GET /v1/flights/spike` (now protected by `x-atlas-spike-secret` matching Worker secret `FLIGHTS_SPIKE_SECRET`, `Cache-Control: public, max-age=30` via `caches.default`, `4s` upstream timeout; to be removed once M6a is reviewed).
+- **Live Deployed Worker Results (`GET /v1/flights/spike?lat=51.5&lon=-0.1&distNm=100`):**
+  - **Worker Observability CPU:** **`cpuMs: 5`**, `wallMs: 19571`
+  - **`adsb.lol` (keyless):** `status: 200`, `count: 264` aircraft, `wallMs: 1591 ms` (`x-envoy-upstream-service-time: 5`), `x-ratelimit-limit: 500, 500;w=86400`, **`x-ratelimit-remaining: 90`**, `x-ratelimit-reset: 40780` (confirms shared Cloudflare egress IP usage).
+  - **`opensky` (anonymous):** `status: 522` (`error code: 522`), `count: 0`, `wallMs: 19571 ms`, `rateLimitHeaders: {}`.
+- **Worker Tests:** `cd worker && npm run typecheck && npm test` (`6 passed (6)` files, `27 passed (27)` tests).
+
+---
+
 ## Single-Tap Cluster Expansion & Co-Located Cluster Sheet (Unverified at Runtime)
 
 > **Status:** Implemented, Detekt/unit-tested, and compiled into debug/release APKs; **unverified at runtime on a physical device**.

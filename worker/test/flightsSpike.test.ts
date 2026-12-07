@@ -32,12 +32,21 @@ describe("M6a flights spike endpoint", () => {
     }) as typeof fetch;
 
     try {
-      const env: Env = {};
-      const res = await worker.fetch(
+      const env: Env = { FLIGHTS_SPIKE_SECRET: "test-spike-secret" };
+      const unauthRes = await worker.fetch(
         new Request("https://atlas.example/v1/flights/spike?lat=51.5&lon=-0.1&distNm=100"),
         env,
       );
+      expect(unauthRes.status).toBe(401);
+
+      const res = await worker.fetch(
+        new Request("https://atlas.example/v1/flights/spike?lat=51.5&lon=-0.1&distNm=100", {
+          headers: { "x-atlas-spike-secret": "test-spike-secret" },
+        }),
+        env,
+      );
       expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("public, max-age=30");
       const report = (await res.json()) as FlightSpikeReport;
       expect(report.providers).toHaveLength(2);
       const adsb = report.providers.find((p) => p.provider === "adsb.lol");

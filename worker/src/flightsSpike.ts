@@ -82,7 +82,7 @@ async function probeAdsbLol(
 
   const startedAt = Date.now();
   try {
-    const res = await fetcher(url, { headers });
+    const res = await fetcher(url, { headers, signal: AbortSignal.timeout(4000) });
     const wallMs = Date.now() - startedAt;
     const rateLimitHeaders = collectRateLimitHeaders(res.headers);
     const text = await res.text();
@@ -173,7 +173,7 @@ async function probeOpenSky(
       }
     }
 
-    const res = await fetcher(url, { headers });
+    const res = await fetcher(url, { headers, signal: AbortSignal.timeout(4000) });
     const wallMs = Date.now() - startedAt;
     const rateLimitHeaders = collectRateLimitHeaders(res.headers);
     const text = await res.text();
