@@ -25,6 +25,7 @@ import {
   type StoredNewsRecord,
 } from "./news";
 import { buildIodaAlertsUrl, normalizeIodaAlerts } from "./outages";
+import { runFlightsSpike } from "./flightsSpike";
 import { normalizeNwsAlerts } from "./weatherAlerts";
 import {
   FREE_PLAN_FIRMS_ROW_CAP,
@@ -61,6 +62,9 @@ export interface Env {
   ATLAS_KV?: KVNamespace;
   NASA_FIRMS_MAP_KEY?: string;
   UCDP_ACCESS_TOKEN?: string;
+  ADSB_LOL_API_KEY?: string;
+  OPENSKY_CLIENT_ID?: string;
+  OPENSKY_CLIENT_SECRET?: string;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
@@ -577,6 +581,18 @@ export default {
           etag,
         },
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/flights/spike") {
+      const lat = Number(url.searchParams.get("lat") ?? "51.5");
+      const lon = Number(url.searchParams.get("lon") ?? "-0.1");
+      const rawDist = Number(url.searchParams.get("distNm") ?? "100");
+      const distNm = Number.isFinite(rawDist) ? Math.min(Math.max(rawDist, 10), 250) : 100;
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        return jsonResponse({ error: "invalid_coords", message: "lat/lon out of range" }, 400);
+      }
+      const report = await runFlightsSpike(lat, lon, distNm, env, fetch, USER_AGENT);
+      return jsonResponse(report, 200, { "cache-control": "no-store" });
     }
 
     if (request.method === "GET" && url.pathname === "/v1/news") {

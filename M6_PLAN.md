@@ -1,0 +1,65 @@
+# M6 & Post-M6 Roadmap Plan (`M6_PLAN.md`) — Revised
+
+> **Status:** Approved with revisions (`2026-12-07`). Implementing **M6a** first, stopping after each slice (`M6a` → `M6b` → `M6c` → `M6d`).
+
+---
+
+## 1. Scope Decisions
+- **Ships:** **Skipped** (`aisstream.io` disabled new signups/keys and shuts down permanently on December 31, 2026 UTC).
+- **Flights:** **`adsb.lol`** primary (`api.adsb.lol`, ODbL 1.0), with **OpenSky Network** (`opensky-network.org`) as optional fallback.
+- **Region-Based Alerts (M10):** Will use **user-selected regions** (saved bounding boxes / regions), **never GPS location**.
+
+---
+
+## 2. Explicit Quota Math (1-Hour & Daily Sessions + Shared Egress IP)
+
+### Upstream Limits
+- **adsb.lol:**
+  - Keyless: **500 req/day per IP** *(shared Cloudflare Worker egress IP means other Cloudflare Workers hitting `api.adsb.lol` from the same POP share that 500/day IP bucket!)*.
+  - Free Adhoc Key: **1,000 req/day** (`x-api-key`).
+  - Feeder Key: **7,200 req/day** (`2 GB/day`).
+- **OpenSky Network:**
+  - Anonymous: **400 credits/day** (also vulnerable to shared cloud egress IP throttling/blocking).
+  - Registered OAuth2 Client (`OPENSKY_CLIENT_ID` + `OPENSKY_CLIENT_SECRET`): **4,000 credits/day**.
+  - Cost per viewport query: `1` credit (`≤25°²`), `2` credits (`25–100°²`), `3` credits (`100–400°²`), `4` credits (`>400°²`).
+
+### Atlas Session Math (`45–60 s` default poll, `30 s` hard floor)
+- **Normal `60 s` poll (recommended default):**
+  - **1-hour continuous active map session (zoom ≥ 5):** `60` polls/hour → **60 requests** (if single user & cache miss every time; fewer with 20–30s edge cache hits).
+  - **At `45 s` poll:** `80` requests/hour.
+  - **At `30 s` minimum poll:** `120` requests/hour.
+  - **Daily (`8 hours` active viewing at `60 s`):** `480` requests/day — **96%** of `adsb.lol`'s `500/day` keyless IP limit (or **100%+** if Cloudflare egress IPs are shared!).
+- **Mitigations:**
+  1. **App Session Budget:** Enforce a client-side session/daily flight request budget (e.g., max `60` polls/hour and `240` polls/day per device by default, plus `429` circuit breaker). When exhausted or `HTTP 429` is returned, pause polling and show **`"Flights paused (limit reached)"`** in the Map overlay with a manual retry/resume once cooldown expires.
+  2. **Zoom ≥ 5 Gate:** Flights are **not** fetched or rendered below zoom `5.0`; instead, show **`"Zoom in to see flights"`** when `MapLayer.FLIGHTS` is enabled at `zoom < 5.0`.
+  3. **Viewport Debounce + Cancellation:** Debounce camera idle/pan by `500 ms` and cancel any in-flight `GET /v1/flights` request when the viewport changes or `MapScreen` stops.
+  4. **Edge Cache (`caches.default`, 25–30 s TTL):** Quantized `1.0°` grid cells absorb rapid pans/re-visits with 0 upstream calls.
+
+---
+
+## 3. Sliced Delivery Plan (Stop for Approval After Each Slice)
+
+- **M6a (Current — Spike Only):**
+  - Worker spike endpoint `GET /v1/flights/spike` calling both `adsb.lol` and `OpenSky` from deployed Cloudflare Worker, returning HTTP status, latency, feature count, measured CPU (`cpuMs`), and rate-limit headers.
+  - Deploy, run live, report real numbers, and wait.
+- **M6b (Worker `/v1/flights` + Attribution):**
+  - Implement `GET /v1/flights?lat=&lon=&radiusNm=` with `1.0°` spatial quantization, `caches.default` (`25 s` TTL, 0 cron slots, 0 KV writes), ≤250 feature cap, optional `ADSB_LOL_API_KEY` / OpenSky OAuth2 fallback, measured CPU, and **ODbL 1.0 (`adsb.lol`)** attribution in `ATTRIBUTION.md` and `Settings → About`.
+- **M6c (Android Static Flights Rendering):**
+  - Add `MapLayer.FLIGHTS` (`zoom >= 5` gate, `"Zoom in to see flights"` hint, `"Flights paused (limit reached)"` state, viewport debounce + request cancellation), custom-drawn vector aircraft icon (`SymbolLayer` rotated by `heading`, no clustering), static 45–60s poll updates, and unit tests.
+- **M6d (Dead Reckoning & Smooth Rotation):**
+  - Extrapolate `(lon, lat)` from `speedKt` & `heading` between 45–60s fetches at **~5–10 updates/sec** (`100–200 ms` tick), correcting cleanly on each fetch (no per-frame 15 fps GeoJSON rebuilds). Respect `rememberReducedMotion()` (instant snap) and Data Saver (`60 s` / manual-only, `100` aircraft cap).
+
+---
+
+## 4. Keys & Secret Names
+- `ADSB_LOL_API_KEY` (optional `x-api-key` for `adsb.lol` adhoc `1,000/day` or feeder `7,200/day` tier; keyless works for spike/dev).
+- `OPENSKY_CLIENT_ID` & `OPENSKY_CLIENT_SECRET` (optional OAuth2 client credentials if enabling OpenSky fallback).
+- Zero API keys in the Android app.
+
+---
+
+## 5. Post-M6 Extras Slicing (Unchanged from Review, with Non-GPS Region Alerts)
+- **M8:** Time & size filters, Event list view, Share event, Map screenshot sharing.
+- **M9:** NASA EONET layer, NOAA SWPC Space Weather, NOAA Tsunami feeds, Open-Meteo point weather (zero new keys).
+- **M10:** Region-based alerts (**user-selected regions, no GPS**), Daily digest, Home-screen Glance widget.
+- **M11+ (High-Risk, Deferred):** Offline maps, Country pages, Geotagged news pins.
