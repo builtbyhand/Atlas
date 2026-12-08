@@ -1,6 +1,11 @@
 package com.mizan.atlas.ui.map
 
 import androidx.lifecycle.SavedStateHandle
+import com.mizan.atlas.data.map.EventSortOrder
+import com.mizan.atlas.data.map.MapFilterAction
+import com.mizan.atlas.data.map.MapFilterPreferences
+import com.mizan.atlas.data.map.MapFilterRepository
+import com.mizan.atlas.data.map.MapTimeWindow
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.repository.LayerMetaSnapshot
 import com.mizan.atlas.data.repository.LayerRepository
@@ -74,7 +79,7 @@ class MapViewModelTest {
             tsunami = false,
         )
         val repo = FakeLayerRepository(initial = listOf(eq, fire))
-        val vm = MapViewModel(repo, SavedStateHandle())
+        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -100,7 +105,7 @@ class MapViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isLegendExpanded)
 
-        vm.setLayerSheetOpen(true)
+        vm.setOpenPanel(MapPanel.LAYERS)
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isLayerSheetOpen)
         assertNull(vm.uiState.value.selectedFeature)
@@ -116,7 +121,7 @@ class MapViewModelTest {
     @Test
     fun refreshFailureSurfacesErrorMessage() = runTest(dispatcher) {
         val repo = FakeLayerRepository(nextResult = RefreshResult.Failure("Timeout"))
-        val vm = MapViewModel(repo, SavedStateHandle())
+        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -134,7 +139,7 @@ class MapViewModelTest {
                 "disasters" to LayerMetaSnapshot("disasters", 5_000L, 2),
             ),
         )
-        val vm = MapViewModel(repo, SavedStateHandle())
+        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -151,6 +156,97 @@ class MapViewModelTest {
         assertEquals(1_000L, vm.uiState.value.latestUpdatedAtEpochMs)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun appliesFiltersAndEventListSearchAndSelection() = runTest(dispatcher) {
+        val smallEq = MapFeature(
+            id = "usgs:small",
+            layer = "earthquakes",
+            title = "M 2.8 - Alaska",
+            severity = 1,
+            timeIso = "2026-12-08T00:00:00Z",
+            timeEpochMs = System.currentTimeMillis() - 300_000L,
+            source = "USGS",
+            url = null,
+            lon = -150.0,
+            lat = 61.0,
+            depthKm = 10.0,
+            magnitude = 2.8,
+            place = "Alaska",
+            tsunami = false,
+        )
+        val bigEq = MapFeature(
+            id = "usgs:big",
+            layer = "earthquakes",
+            title = "M 6.2 - Japan",
+            severity = 3,
+            timeIso = "2026-12-08T01:00:00Z",
+            timeEpochMs = System.currentTimeMillis() - 60_000L,
+            source = "USGS",
+            url = "https://earthquake.usgs.gov/earthquakes/eventpage/big",
+            lon = 140.0,
+            lat = 36.0,
+            depthKm = 25.0,
+            magnitude = 6.2,
+            place = "Japan",
+            tsunami = false,
+        )
+        val repo = FakeLayerRepository(initial = listOf(smallEq, bigEq))
+        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(2, vm.uiState.value.eventListItems.size)
+
+        vm.applyFilterAction(MapFilterAction.SetEarthquakeMinMag(4.5))
+        advanceUntilIdle()
+        assertEquals(listOf("usgs:big"), vm.uiState.value.features.map { it.id })
+        assertTrue(vm.uiState.value.hasActiveFilters)
+
+        vm.applyFilterAction(MapFilterAction.Reset)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.features.size)
+        assertFalse(vm.uiState.value.hasActiveFilters)
+
+        vm.setOpenPanel(MapPanel.EVENTS)
+        vm.setEventSearchQuery("alaska")
+        vm.setEventSortOrder(EventSortOrder.TIME)
+        advanceUntilIdle()
+        assertEquals(listOf("usgs:small"), vm.uiState.value.eventListItems.map { it.id })
+
+        vm.selectFeature("usgs:small")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isEventListOpen)
+        assertEquals("usgs:small", vm.uiState.value.selectedFeature?.id)
+        assertNotNull(vm.uiState.value.flyToTarget)
+
+        collectJob.cancel()
+    }
+
+    private class FakeMapFilterRepository : MapFilterRepository {
+        private val state = MutableStateFlow(MapFilterPreferences())
+        override val filters: Flow<MapFilterPreferences> = state
+
+        override suspend fun setEarthquakeTimeWindow(window: MapTimeWindow) {
+            state.value = state.value.copy(earthquakeTimeWindow = window)
+        }
+
+        override suspend fun setEarthquakeMinMagnitude(minMagnitude: Double) {
+            state.value = state.value.copy(earthquakeMinMagnitude = minMagnitude)
+        }
+
+        override suspend fun setWildfireTimeWindow(window: MapTimeWindow) {
+            state.value = state.value.copy(wildfireTimeWindow = window)
+        }
+
+        override suspend fun setDisasterTimeWindow(window: MapTimeWindow) {
+            state.value = state.value.copy(disasterTimeWindow = window)
+        }
+
+        override suspend fun resetFilters() {
+            state.value = MapFilterPreferences()
+        }
     }
 
     private class FakeLayerRepository(

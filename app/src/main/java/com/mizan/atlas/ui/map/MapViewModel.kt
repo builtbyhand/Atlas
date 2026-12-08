@@ -5,11 +5,18 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mizan.atlas.R
+import com.mizan.atlas.data.map.EventSortOrder
+import com.mizan.atlas.data.map.MapFilterAction
+import com.mizan.atlas.data.map.MapFilterPreferences
+import com.mizan.atlas.data.map.MapFilterRepository
+import com.mizan.atlas.data.map.filterMapFeatures
+import com.mizan.atlas.data.map.queryVisibleEvents
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.repository.LayerMetaSnapshot
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,11 +26,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import javax.inject.Named
 
 enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
     EARTHQUAKES("earthquakes", R.string.layer_earthquakes),
@@ -32,6 +41,13 @@ enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
     WEATHER_ALERTS("weather_alerts", R.string.layer_weather_alerts),
     CONFLICT("conflict", R.string.layer_conflict),
     OUTAGES("outages", R.string.layer_outages),
+}
+
+enum class MapPanel {
+    NONE,
+    LAYERS,
+    FILTERS,
+    EVENTS,
 }
 
 data class CameraState(
@@ -52,10 +68,16 @@ data class CameraFlyTarget(
 data class MapUiState(
     val enabledLayers: Set<MapLayer> = setOf(MapLayer.EARTHQUAKES),
     val features: List<MapFeature> = emptyList(),
+    val eventListItems: List<MapFeature> = emptyList(),
+    val filterPrefs: MapFilterPreferences = MapFilterPreferences(),
+    val eventSearchQuery: String = "",
+    val eventSortOrder: EventSortOrder = EventSortOrder.SEVERITY,
     val layerMeta: Map<String, LayerMetaSnapshot> = emptyMap(),
     val selectedFeature: MapFeature? = null,
     val clusterFeatures: List<MapFeature> = emptyList(),
     val isLayerSheetOpen: Boolean = false,
+    val isFilterSheetOpen: Boolean = false,
+    val isEventListOpen: Boolean = false,
     val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -67,8 +89,15 @@ data class MapUiState(
             .mapNotNull { layerMeta[it.id]?.updatedAtEpochMs }
             .maxOrNull()
 
+    val hasActiveFilters: Boolean
+        get() = filterPrefs != MapFilterPreferences()
+
     val hasOpenPanel: Boolean
-        get() = isLayerSheetOpen || selectedFeature != null || clusterFeatures.isNotEmpty()
+        get() = isLayerSheetOpen ||
+            isFilterSheetOpen ||
+            isEventListOpen ||
+            selectedFeature != null ||
+            clusterFeatures.isNotEmpty()
 }
 
 private data class MapControlState(
@@ -76,6 +105,10 @@ private data class MapControlState(
     val selectedFeature: MapFeature? = null,
     val clusterFeatureIds: List<String> = emptyList(),
     val isLayerSheetOpen: Boolean = false,
+    val isFilterSheetOpen: Boolean = false,
+    val isEventListOpen: Boolean = false,
+    val eventSearchQuery: String = "",
+    val eventSortOrder: EventSortOrder = EventSortOrder.SEVERITY,
     val isLegendExpanded: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -86,7 +119,9 @@ private data class MapControlState(
 @HiltViewModel
 class MapViewModel @Inject constructor(
     private val repository: LayerRepository,
+    private val filterRepository: MapFilterRepository,
     private val savedStateHandle: SavedStateHandle,
+    @Named("defaultDispatcher") private val computeDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(MapControlState())
@@ -100,11 +135,22 @@ class MapViewModel @Inject constructor(
     val uiState: StateFlow<MapUiState> = combine(
         featuresFlow,
         repository.observeAllLayerMeta(),
+        filterRepository.filters,
         controls,
         cameraFlow,
-    ) { features, meta, control, camera ->
+    ) { features, meta, filterPrefs, control, camera ->
         val activeIds = control.enabledLayers.map { it.id }.toSet()
-        val visibleFeatures = features.filter { it.layer in activeIds }
+        val enabledFeatures = features.filter { it.layer in activeIds }
+        val visibleFeatures = filterMapFeatures(
+            features = enabledFeatures,
+            prefs = filterPrefs,
+            nowEpochMs = System.currentTimeMillis(),
+        )
+        val eventListItems = queryVisibleEvents(
+            features = visibleFeatures,
+            searchQuery = control.eventSearchQuery,
+            sortOrder = control.eventSortOrder,
+        )
         val selected = control.selectedFeature?.let { current ->
             if (current.layer in activeIds) {
                 visibleFeatures.firstOrNull { it.id == current.id } ?: current
@@ -121,21 +167,29 @@ class MapViewModel @Inject constructor(
         MapUiState(
             enabledLayers = control.enabledLayers,
             features = visibleFeatures,
+            eventListItems = eventListItems,
+            filterPrefs = filterPrefs,
+            eventSearchQuery = control.eventSearchQuery,
+            eventSortOrder = control.eventSortOrder,
             layerMeta = meta,
             selectedFeature = selected,
             clusterFeatures = clusterFeatures,
             isLayerSheetOpen = control.isLayerSheetOpen,
+            isFilterSheetOpen = control.isFilterSheetOpen,
+            isEventListOpen = control.isEventListOpen,
             isLegendExpanded = control.isLegendExpanded,
             isRefreshing = control.isRefreshing,
             errorMessage = control.errorMessage,
             flyToTarget = control.flyToTarget,
             cameraState = camera,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = MapUiState(cameraState = cameraFlow.value),
-    )
+    }
+        .flowOn(computeDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = MapUiState(cameraState = cameraFlow.value),
+        )
 
     init {
         refresh()
@@ -160,13 +214,40 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    fun setLayerSheetOpen(open: Boolean) {
+    fun setOpenPanel(panel: MapPanel) {
+        val hasPanel = panel != MapPanel.NONE
         controls.update {
             it.copy(
-                isLayerSheetOpen = open,
-                selectedFeature = if (open) null else it.selectedFeature,
-                clusterFeatureIds = if (open) emptyList() else it.clusterFeatureIds,
+                isLayerSheetOpen = panel == MapPanel.LAYERS,
+                isFilterSheetOpen = panel == MapPanel.FILTERS,
+                isEventListOpen = panel == MapPanel.EVENTS,
+                selectedFeature = if (hasPanel) null else it.selectedFeature,
+                clusterFeatureIds = if (hasPanel) emptyList() else it.clusterFeatureIds,
             )
+        }
+    }
+
+    fun setEventSearchQuery(query: String) {
+        controls.update { it.copy(eventSearchQuery = query) }
+    }
+
+    fun setEventSortOrder(sortOrder: EventSortOrder) {
+        controls.update { it.copy(eventSortOrder = sortOrder) }
+    }
+
+    fun applyFilterAction(action: MapFilterAction) {
+        viewModelScope.launch {
+            when (action) {
+                is MapFilterAction.SetEarthquakeWindow ->
+                    filterRepository.setEarthquakeTimeWindow(action.window)
+                is MapFilterAction.SetEarthquakeMinMag ->
+                    filterRepository.setEarthquakeMinMagnitude(action.minMagnitude)
+                is MapFilterAction.SetWildfireWindow ->
+                    filterRepository.setWildfireTimeWindow(action.window)
+                is MapFilterAction.SetDisasterWindow ->
+                    filterRepository.setDisasterTimeWindow(action.window)
+                MapFilterAction.Reset -> filterRepository.resetFilters()
+            }
         }
     }
 
@@ -181,6 +262,8 @@ class MapViewModel @Inject constructor(
                 selectedFeature = feature,
                 clusterFeatureIds = emptyList(),
                 isLayerSheetOpen = false,
+                isFilterSheetOpen = false,
+                isEventListOpen = false,
                 flyToTarget = CameraFlyTarget(lon = feature.lon, lat = feature.lat),
             )
         }
@@ -193,6 +276,8 @@ class MapViewModel @Inject constructor(
                 selectedFeature = null,
                 clusterFeatureIds = featureIds,
                 isLayerSheetOpen = false,
+                isFilterSheetOpen = false,
+                isEventListOpen = false,
             )
         }
     }

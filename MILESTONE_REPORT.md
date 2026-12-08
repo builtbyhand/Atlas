@@ -1,5 +1,57 @@
 # Milestone Report
 
+## M8 Map Filters, Event List, Event Share & Map Snapshot Sharing (2026-12-08)
+
+> **Status:** Implemented, Detekt-clean, unit-tested, and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**.
+
+### What Was Implemented
+- **Docs Link Fix (`M6_PLAN.md`, `DECISIONS.md`):**
+  - Updated the `adsb.lol` adhoc API key URL to `https://www.adsb.lol/mmb`. (`M6b` was not started while the key is pending.)
+- **Time & Size Filters (`MapFilterModels.kt`, `MapFilterRepository.kt`, `MapFilterSheet.kt`, `AppModule.kt`, `MapViewModel.kt`):**
+  - On-device filtering over cached features using `MapTimeWindow` (`1h`, `24h`, `7d`, `All`) for earthquakes, wildfires, and disasters, plus minimum magnitude (`All`, `2.5+`, `4.5+`, `6.0+`) for earthquakes.
+  - Persisted via Jetpack DataStore (`atlas_map_filters`), applied in `MapViewModel.uiState` on `@Named("defaultDispatcher")` (`Dispatchers.Default`), with a compact/side-pane filter sheet and reset action.
+- **Event List View (`MapEventListSheet.kt`, `MapScreen.kt`, `MapPanelActions.kt`):**
+  - Scrollable list of currently visible/enabled/filtered events with live search, `Severity` / `Time` sorting, and shared `SeverityBadge`.
+  - Shown as a modal bottom sheet on Compact widths, side pane on Medium/Expanded widths, and bottom pane in tabletop posture; tapping an item flies the camera to it and opens its detail sheet using the single `MapView` instance.
+- **Event & Map Snapshot Sharing (`MapShareHelper.kt`, `MapLibreView.kt`, `MapScreen.kt`, `file_paths.xml`, `AndroidManifest.xml`):**
+  - **Share event:** Shares formatted text (title, severity, layer, magnitude when present, UTC time, source, and URL or coordinate fallback) via `Intent.ACTION_SEND`.
+  - **Map screenshot sharing:** Triggers `MapLibreMap.snapshot`, composites attribution text (`MapLibre • OpenFreeMap • OpenStreetMap contributors`) onto the bitmap on `Dispatchers.Default`, writes PNG to `cacheDir/shared/`, and shares via `FileProvider` (`${applicationId}.fileprovider`).
+
+### Build, Test, and Lint Output
+
+#### Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 2m 54s
+109 actionable tasks: 34 executed, 75 up-to-date
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `AlertEvaluatorTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `MapFilterAndShareTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `EarthquakeParserTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `MarketsParserTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failures=0, errors=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `AlertsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failures=0, errors=0, skipped=0`
+  - `MapTapClassificationTest`: `tests=5, failures=0, errors=0, skipped=0`
+  - `MapViewModelTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `MarketsPriceFormatTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `MarketsViewModelTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `SettingsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - **Total:** `tests=39, failures=0, errors=0, skipped=0`
+
+### Unverified at Runtime
+- Live `MapLibreMap.snapshot` capture, `FileProvider` share sheet chooser intents, DataStore filter persistence across process restarts, TalkBack traversal, and adaptive layout transitions across Compact/Medium/Expanded/Tabletop widths are **unverified at runtime** (no emulator or physical device run).
+
+---
+
 ## M6a Flights Provider Spike & `airplanes.live` Evaluation (2026-12-08)
 
 - **Endpoint:** `GET /v1/flights/spike` (protected by `x-atlas-spike-secret` matching `FLIGHTS_SPIKE_SECRET`, `Cache-Control: public, max-age=30` via `caches.default`, `AbortSignal.timeout(5000)` on all outbound calls; to be removed once M6a is closed).

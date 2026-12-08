@@ -27,8 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -49,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -70,6 +75,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mizan.atlas.R
+import com.mizan.atlas.data.map.MapFilterAction
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
@@ -77,6 +83,7 @@ import com.mizan.atlas.ui.theme.AtlasTheme
 import com.mizan.atlas.ui.theme.LocalIsDarkTheme
 import com.mizan.atlas.ui.theme.Motion
 import com.mizan.atlas.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.launch
 
 @Composable
 fun MapScreen(
@@ -93,8 +100,8 @@ fun MapScreen(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             viewModel.toggleLayer(layer)
         },
-        onOpenLayerSheet = { viewModel.setLayerSheetOpen(true) },
-        onCloseLayerSheet = { viewModel.setLayerSheetOpen(false) },
+        onOpenLayerSheet = { viewModel.setOpenPanel(MapPanel.LAYERS) },
+        onCloseLayerSheet = { viewModel.setOpenPanel(MapPanel.NONE) },
         onToggleLegend = viewModel::toggleLegend,
         onRefresh = { viewModel.refresh(force = true) },
         onSelectFeature = { id ->
@@ -108,6 +115,19 @@ fun MapScreen(
         onClearSelection = viewModel::clearSelection,
         onCameraIdle = viewModel::onCameraIdle,
         onFlyToConsumed = viewModel::consumeFlyTo,
+        panelActions = MapPanelActions(
+            onOpenFilterSheet = { viewModel.setOpenPanel(MapPanel.FILTERS) },
+            onCloseFilterSheet = { viewModel.setOpenPanel(MapPanel.NONE) },
+            onOpenEventList = { viewModel.setOpenPanel(MapPanel.EVENTS) },
+            onCloseEventList = { viewModel.setOpenPanel(MapPanel.NONE) },
+            onEventSearchChange = viewModel::setEventSearchQuery,
+            onEventSortChange = viewModel::setEventSortOrder,
+            onSetEarthquakeWindow = { viewModel.applyFilterAction(MapFilterAction.SetEarthquakeWindow(it)) },
+            onSetEarthquakeMinMag = { viewModel.applyFilterAction(MapFilterAction.SetEarthquakeMinMag(it)) },
+            onSetWildfireWindow = { viewModel.applyFilterAction(MapFilterAction.SetWildfireWindow(it)) },
+            onSetDisasterWindow = { viewModel.applyFilterAction(MapFilterAction.SetDisasterWindow(it)) },
+            onResetFilters = { viewModel.applyFilterAction(MapFilterAction.Reset) },
+        ),
         modifier = modifier,
     )
 }
@@ -127,6 +147,7 @@ fun MapScreenContent(
     onFlyToConsumed: () -> Unit,
     isTabletopPosture: Boolean = false,
     onSelectClusterFeatures: (List<String>) -> Unit = {},
+    panelActions: MapPanelActions = MapPanelActions(),
     modifier: Modifier = Modifier,
 ) {
     val adaptiveInfo = currentWindowAdaptiveInfo()
@@ -134,6 +155,10 @@ fun MapScreenContent(
         WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND,
     )
     var resetNorthToken by remember { mutableIntStateOf(0) }
+    var snapshotRequestToken by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val snapshotAttribution = stringResource(R.string.map_snapshot_attribution)
     val darkTheme = LocalIsDarkTheme.current
     val haptics = LocalHapticFeedback.current
     val hasPanelOpen = uiState.hasOpenPanel
@@ -153,11 +178,18 @@ fun MapScreenContent(
         MapCanvasBox(
             uiState = uiState,
             resetNorthToken = resetNorthToken,
+            snapshotRequestToken = snapshotRequestToken,
             darkTheme = darkTheme,
             onToggleLayer = onToggleWithHaptics,
             onOpenLayerSheet = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onOpenLayerSheet()
+            },
+            onOpenFilterSheet = panelActions.onOpenFilterSheet,
+            onOpenEventList = panelActions.onOpenEventList,
+            onShareSnapshot = { snapshotRequestToken++ },
+            onSnapshotCaptured = { bitmap ->
+                coroutineScope.launch { shareMapSnapshot(context, bitmap, snapshotAttribution) }
             },
             onToggleLegend = onToggleLegend,
             onRefresh = onRefresh,
@@ -171,6 +203,34 @@ fun MapScreenContent(
         )
     }
 
+    MapScreenLayout(
+        uiState = uiState,
+        isTabletopPosture = isTabletopPosture,
+        useSidePane = useSidePane,
+        keyModifier = keyModifier,
+        mapBox = mapBox,
+        onToggleWithHaptics = onToggleWithHaptics,
+        onCloseLayerSheet = onCloseLayerSheet,
+        onSelectFeature = onSelectFeature,
+        onClearSelection = onClearSelection,
+        panelActions = panelActions,
+    )
+}
+
+@Composable
+private fun MapScreenLayout(
+    uiState: MapUiState,
+    isTabletopPosture: Boolean,
+    useSidePane: Boolean,
+    keyModifier: Modifier,
+    mapBox: @Composable (Modifier) -> Unit,
+    onToggleWithHaptics: (MapLayer) -> Unit,
+    onCloseLayerSheet: () -> Unit,
+    onSelectFeature: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    panelActions: MapPanelActions,
+) {
+    val hasPanelOpen = uiState.hasOpenPanel
     if (isTabletopPosture) {
         Column(modifier = keyModifier.fillMaxSize()) {
             mapBox(Modifier.weight(1f).fillMaxWidth())
@@ -181,6 +241,7 @@ fun MapScreenContent(
                     onCloseLayerSheet = onCloseLayerSheet,
                     onSelectFeature = onSelectFeature,
                     onClearSelection = onClearSelection,
+                    panelActions = panelActions,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             }
@@ -195,6 +256,7 @@ fun MapScreenContent(
                     onCloseLayerSheet = onCloseLayerSheet,
                     onSelectFeature = onSelectFeature,
                     onClearSelection = onClearSelection,
+                    panelActions = panelActions,
                 )
             }
         }
@@ -207,6 +269,7 @@ fun MapScreenContent(
             onCloseLayerSheet = onCloseLayerSheet,
             onSelectFeature = onSelectFeature,
             onClearSelection = onClearSelection,
+            panelActions = panelActions,
         )
     }
 }
@@ -215,9 +278,14 @@ fun MapScreenContent(
 private fun MapCanvasBox(
     uiState: MapUiState,
     resetNorthToken: Int,
+    snapshotRequestToken: Int,
     darkTheme: Boolean,
     onToggleLayer: (MapLayer) -> Unit,
     onOpenLayerSheet: () -> Unit,
+    onOpenFilterSheet: () -> Unit,
+    onOpenEventList: () -> Unit,
+    onShareSnapshot: () -> Unit,
+    onSnapshotCaptured: (android.graphics.Bitmap) -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
     onSelectFeature: (String) -> Unit,
@@ -242,12 +310,17 @@ private fun MapCanvasBox(
             onEmptyMapClick = onClearSelection,
             onCameraIdle = onCameraIdle,
             onFlyToConsumed = onFlyToConsumed,
+            snapshotRequestToken = snapshotRequestToken,
+            onSnapshotCaptured = onSnapshotCaptured,
         )
 
         MapTopOverlay(
             uiState = uiState,
             onToggleLayer = onToggleLayer,
             onOpenLayerSheet = onOpenLayerSheet,
+            onOpenFilterSheet = onOpenFilterSheet,
+            onOpenEventList = onOpenEventList,
+            onShareSnapshot = onShareSnapshot,
             onToggleLegend = onToggleLegend,
             onRefresh = onRefresh,
             modifier = Modifier.align(Alignment.TopStart),
@@ -291,31 +364,6 @@ private fun MapCanvasBox(
     }
 }
 
-private fun handleMapKeyEvent(
-    event: androidx.compose.ui.input.key.KeyEvent,
-    isLayerSheetOpen: Boolean,
-    onToggleLayer: (MapLayer) -> Unit,
-    onOpenLayerSheet: () -> Unit,
-    onCloseLayerSheet: () -> Unit,
-    onToggleLegend: () -> Unit,
-    onRefresh: () -> Unit,
-): Boolean {
-    if (event.type != KeyEventType.KeyUp) return false
-    return when (event.key) {
-        Key.One -> { onToggleLayer(MapLayer.EARTHQUAKES); true }
-        Key.Two -> { onToggleLayer(MapLayer.WILDFIRES); true }
-        Key.Three -> { onToggleLayer(MapLayer.DISASTERS); true }
-        Key.Four -> { onToggleLayer(MapLayer.WEATHER_ALERTS); true }
-        Key.L -> {
-            if (isLayerSheetOpen) onCloseLayerSheet() else onOpenLayerSheet()
-            true
-        }
-        Key.G -> { onToggleLegend(); true }
-        Key.R -> { onRefresh(); true }
-        else -> false
-    }
-}
-
 @Composable
 private fun MapBottomTabletopPane(
     uiState: MapUiState,
@@ -323,6 +371,7 @@ private fun MapBottomTabletopPane(
     onCloseLayerSheet: () -> Unit,
     onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
+    panelActions: MapPanelActions,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -335,6 +384,28 @@ private fun MapBottomTabletopPane(
                 uiState = uiState,
                 onToggleLayer = onToggleLayer,
                 onClose = onCloseLayerSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.isFilterSheetOpen) {
+            FilterSheetContent(
+                prefs = uiState.filterPrefs,
+                onSetEqWindow = panelActions.onSetEarthquakeWindow,
+                onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
+                onSetFireWindow = panelActions.onSetWildfireWindow,
+                onSetDisasterWindow = panelActions.onSetDisasterWindow,
+                onReset = panelActions.onResetFilters,
+                onClose = panelActions.onCloseFilterSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.isEventListOpen) {
+            EventListContent(
+                events = uiState.eventListItems,
+                searchQuery = uiState.eventSearchQuery,
+                sortOrder = uiState.eventSortOrder,
+                onSearchChange = panelActions.onEventSearchChange,
+                onSortChange = panelActions.onEventSortChange,
+                onSelectFeature = onSelectFeature,
+                onClose = panelActions.onCloseEventList,
                 modifier = Modifier.safeDrawingPadding(),
             )
         } else if (uiState.selectedFeature != null) {
@@ -362,6 +433,7 @@ private fun MapCompactSheets(
     onCloseLayerSheet: () -> Unit,
     onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
+    panelActions: MapPanelActions,
 ) {
     if (uiState.isLayerSheetOpen) {
         val sheetState = rememberModalBottomSheetState()
@@ -376,6 +448,26 @@ private fun MapCompactSheets(
                 onClose = onCloseLayerSheet,
             )
         }
+    } else if (uiState.isFilterSheetOpen) {
+        MapCompactFilterSheet(
+            prefs = uiState.filterPrefs,
+            onSetEqWindow = panelActions.onSetEarthquakeWindow,
+            onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
+            onSetFireWindow = panelActions.onSetWildfireWindow,
+            onSetDisasterWindow = panelActions.onSetDisasterWindow,
+            onReset = panelActions.onResetFilters,
+            onClose = panelActions.onCloseFilterSheet,
+        )
+    } else if (uiState.isEventListOpen) {
+        MapCompactEventListSheet(
+            events = uiState.eventListItems,
+            searchQuery = uiState.eventSearchQuery,
+            sortOrder = uiState.eventSortOrder,
+            onSearchChange = panelActions.onEventSearchChange,
+            onSortChange = panelActions.onEventSortChange,
+            onSelectFeature = onSelectFeature,
+            onClose = panelActions.onCloseEventList,
+        )
     } else if (uiState.selectedFeature != null) {
         MapCompactDetailSheet(feature = uiState.selectedFeature, onClose = onClearSelection)
     } else if (uiState.clusterFeatures.isNotEmpty()) {
@@ -392,6 +484,9 @@ private fun MapTopOverlay(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
     onOpenLayerSheet: () -> Unit,
+    onOpenFilterSheet: () -> Unit,
+    onOpenEventList: () -> Unit,
+    onShareSnapshot: () -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -408,6 +503,9 @@ private fun MapTopOverlay(
             uiState = uiState,
             onToggleLayer = onToggleLayer,
             onOpenLayerSheet = onOpenLayerSheet,
+            onOpenFilterSheet = onOpenFilterSheet,
+            onOpenEventList = onOpenEventList,
+            onShareSnapshot = onShareSnapshot,
             onToggleLegend = onToggleLegend,
             onRefresh = onRefresh,
         )
@@ -436,6 +534,7 @@ private fun MapSidePane(
     onCloseLayerSheet: () -> Unit,
     onSelectFeature: (String) -> Unit,
     onClearSelection: () -> Unit,
+    panelActions: MapPanelActions,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -449,6 +548,28 @@ private fun MapSidePane(
                 uiState = uiState,
                 onToggleLayer = onToggleLayer,
                 onClose = onCloseLayerSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.isFilterSheetOpen) {
+            FilterSheetContent(
+                prefs = uiState.filterPrefs,
+                onSetEqWindow = panelActions.onSetEarthquakeWindow,
+                onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
+                onSetFireWindow = panelActions.onSetWildfireWindow,
+                onSetDisasterWindow = panelActions.onSetDisasterWindow,
+                onReset = panelActions.onResetFilters,
+                onClose = panelActions.onCloseFilterSheet,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.isEventListOpen) {
+            EventListContent(
+                events = uiState.eventListItems,
+                searchQuery = uiState.eventSearchQuery,
+                sortOrder = uiState.eventSortOrder,
+                onSearchChange = panelActions.onEventSearchChange,
+                onSortChange = panelActions.onEventSortChange,
+                onSelectFeature = onSelectFeature,
+                onClose = panelActions.onCloseEventList,
                 modifier = Modifier.safeDrawingPadding(),
             )
         } else if (uiState.selectedFeature != null) {
@@ -629,6 +750,9 @@ private fun LayerChipBar(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
     onOpenLayerSheet: () -> Unit,
+    onOpenFilterSheet: () -> Unit,
+    onOpenEventList: () -> Unit,
+    onShareSnapshot: () -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -636,20 +760,13 @@ private fun LayerChipBar(
         contentPadding = PaddingValues(horizontal = AtlasSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
     ) {
-        item(key = "layers-sheet") {
-            FilterChip(
-                selected = uiState.isLayerSheetOpen,
-                onClick = onOpenLayerSheet,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Layers,
-                        contentDescription = null,
-                        modifier = Modifier.size(AtlasSpacing.iconSmall),
-                    )
-                },
-                label = { Text(text = stringResource(R.string.map_layers_button)) },
-            )
-        }
+        mapActionChips(
+            uiState = uiState,
+            onOpenLayerSheet = onOpenLayerSheet,
+            onOpenFilterSheet = onOpenFilterSheet,
+            onOpenEventList = onOpenEventList,
+            onShareSnapshot = onShareSnapshot,
+        )
         items(items = MapLayer.entries, key = { it.id }) { layer ->
             val enabled = layer in uiState.enabledLayers
             val count = uiState.layerMeta[layer.id]?.count ?: 0
@@ -700,6 +817,7 @@ fun FeatureDetailContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val unknown = stringResource(R.string.detail_unknown)
     Column(
@@ -757,6 +875,12 @@ fun FeatureDetailContent(
             ) {
                 Text(text = stringResource(R.string.map_open_source))
             }
+        }
+        OutlinedButton(
+            onClick = { shareEventText(context, feature) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(R.string.map_share_event))
         }
     }
 }

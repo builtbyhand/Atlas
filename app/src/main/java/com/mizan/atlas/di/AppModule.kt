@@ -7,6 +7,8 @@ import com.mizan.atlas.data.alerts.DataStoreAlertPreferencesRepository
 import com.mizan.atlas.data.local.AlertHistoryDao
 import com.mizan.atlas.data.local.AtlasDao
 import com.mizan.atlas.data.local.AtlasDatabase
+import com.mizan.atlas.data.map.DataStoreMapFilterRepository
+import com.mizan.atlas.data.map.MapFilterRepository
 import com.mizan.atlas.data.repository.DefaultLayerRepository
 import com.mizan.atlas.data.repository.DefaultMarketsRepository
 import com.mizan.atlas.data.repository.DefaultNewsRepository
@@ -25,13 +27,21 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 import java.util.concurrent.TimeUnit
+import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    @Provides
+    @Singleton
+    @Named("defaultDispatcher")
+    fun provideDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
 
     @Provides
     @Singleton
@@ -104,4 +114,10 @@ abstract class RepositoryModule {
     abstract fun bindSettingsRepository(
         impl: DataStoreSettingsRepository,
     ): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMapFilterRepository(
+        impl: DataStoreMapFilterRepository,
+    ): MapFilterRepository
 }

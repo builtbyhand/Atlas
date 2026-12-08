@@ -2,6 +2,7 @@ package com.mizan.atlas.ui.map
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.util.Log
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
@@ -70,6 +71,8 @@ fun MapLibreView(
     onFlyToConsumed: () -> Unit,
     modifier: Modifier = Modifier,
     onClusterMembersClick: (List<String>) -> Unit = {},
+    snapshotRequestToken: Int = 0,
+    onSnapshotCaptured: (Bitmap) -> Unit = {},
 ) {
     if (LocalInspectionMode.current) {
         MapPreviewPlaceholder(featureCount = features.size, modifier = modifier)
@@ -85,6 +88,7 @@ fun MapLibreView(
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnFlyToConsumed by rememberUpdatedState(onFlyToConsumed)
     val currentInitialCamera by rememberUpdatedState(initialCamera)
+    val currentOnSnapshotCaptured by rememberUpdatedState(onSnapshotCaptured)
 
     val mapView = remember {
         MapLibre.getInstance(context)
@@ -97,21 +101,12 @@ fun MapLibreView(
     MapLibreLifecycleEffect(mapView = mapView)
 
     val styleUrl = if (darkTheme) STYLE_DARK_URL else STYLE_LIGHT_URL
-    LaunchedEffect(mapLibreMap, styleUrl) {
-        val map = mapLibreMap ?: return@LaunchedEffect
-        Log.i(MAP_LOG_TAG, "setStyle start uri=$styleUrl")
-        map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
-            @Suppress("TooGenericExceptionCaught")
-            try {
-                applyBasemapContrast(style, darkTheme)
-                ensureAllMapLayers(style)
-            } catch (t: Throwable) {
-                Log.e(MAP_LOG_TAG, "ensureAllMapLayers failed for uri=${style.uri}", t)
-            }
-            Log.i(MAP_LOG_TAG, "Style ready uri=${style.uri} sources=${style.sources.size} layers=${style.layers.size}")
-            loadedStyle = style
-        }
-    }
+    MapLibreStyleEffect(
+        mapLibreMap = mapLibreMap,
+        styleUrl = styleUrl,
+        darkTheme = darkTheme,
+        onStyleLoaded = { loadedStyle = it },
+    )
 
     MapLibreSourceEffects(
         loadedStyle = loadedStyle,
@@ -127,6 +122,12 @@ fun MapLibreView(
         resetNorthToken = resetNorthToken,
         reducedMotion = reducedMotion,
         onFlyToConsumed = currentOnFlyToConsumed,
+    )
+
+    MapLibreSnapshotEffect(
+        mapLibreMap = mapLibreMap,
+        snapshotRequestToken = snapshotRequestToken,
+        onSnapshotCaptured = currentOnSnapshotCaptured,
     )
 
     AndroidView(
@@ -184,6 +185,43 @@ private fun handleScrollWheelZoom(map: MapLibreMap?, event: MotionEvent): Boolea
         true
     } else {
         false
+    }
+}
+
+@Composable
+private fun MapLibreStyleEffect(
+    mapLibreMap: MapLibreMap?,
+    styleUrl: String,
+    darkTheme: Boolean,
+    onStyleLoaded: (Style) -> Unit,
+) {
+    LaunchedEffect(mapLibreMap, styleUrl) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        Log.i(MAP_LOG_TAG, "setStyle start uri=$styleUrl")
+        map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+            @Suppress("TooGenericExceptionCaught")
+            try {
+                applyBasemapContrast(style, darkTheme)
+                ensureAllMapLayers(style)
+            } catch (t: Throwable) {
+                Log.e(MAP_LOG_TAG, "ensureAllMapLayers failed for uri=${style.uri}", t)
+            }
+            Log.i(MAP_LOG_TAG, "Style ready uri=${style.uri} sources=${style.sources.size} layers=${style.layers.size}")
+            onStyleLoaded(style)
+        }
+    }
+}
+
+@Composable
+private fun MapLibreSnapshotEffect(
+    mapLibreMap: MapLibreMap?,
+    snapshotRequestToken: Int,
+    onSnapshotCaptured: (Bitmap) -> Unit,
+) {
+    LaunchedEffect(mapLibreMap, snapshotRequestToken) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        if (snapshotRequestToken <= 0) return@LaunchedEffect
+        map.snapshot { bitmap -> onSnapshotCaptured(bitmap) }
     }
 }
 

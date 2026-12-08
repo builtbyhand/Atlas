@@ -14,6 +14,27 @@
     <string name="layer_conflict">Conflict</string>
     <string name="layer_outages">Internet outages</string>
     <string name="map_layers_button">Layers</string>
+    <string name="map_filters_button">Filters</string>
+    <string name="map_events_button">Events</string>
+    <string name="map_share_snapshot">Share map</string>
+    <string name="map_share_event">Share event</string>
+    <string name="map_snapshot_attribution">Atlas • Map: OpenFreeMap / OSM • Data: USGS, FIRMS, GDACS, NWS, IODA</string>
+    <string name="map_filters_title">Map filters</string>
+    <string name="map_filters_reset">Reset</string>
+    <string name="map_filters_eq_window">Earthquakes window</string>
+    <string name="map_filters_eq_magnitude">Earthquakes min magnitude</string>
+    <string name="map_filters_fire_window">Wildfires window</string>
+    <string name="map_filters_disaster_window">Disasters window</string>
+    <string name="map_window_1h">1h</string>
+    <string name="map_window_24h">24h</string>
+    <string name="map_window_7d">7d</string>
+    <string name="map_window_all">All</string>
+    <string name="map_mag_all">All</string>
+    <string name="map_events_title">Visible events (%1$d)</string>
+    <string name="map_events_search_hint">Filter events by title or source</string>
+    <string name="map_events_sort_severity">Severity</string>
+    <string name="map_events_sort_time">Time</string>
+    <string name="map_events_empty">No matching events in enabled layers.</string>
     <string name="map_legend_title">Legend</string>
     <string name="map_legend_layers">Clusters &amp; rings = layer color</string>
     <string name="map_legend_severity">Dot fill = severity (S0–S4)</string>
