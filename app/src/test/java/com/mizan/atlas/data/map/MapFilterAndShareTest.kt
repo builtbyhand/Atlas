@@ -1,7 +1,10 @@
 package com.mizan.atlas.data.map
 
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.ui.map.RelativeTimeStrings
+import com.mizan.atlas.ui.map.ShareTextStrings
 import com.mizan.atlas.ui.map.formatEventShareText
+import com.mizan.atlas.ui.map.formatRelativeAndAbsoluteTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -122,7 +125,23 @@ class MapFilterAndShareTest {
     }
 
     @Test
-    fun formatsShareTextWithTitleSeverityTimeAndSourceLink() {
+    fun formatsRelativeAndAbsoluteTimeAndLocalizedShareText() {
+        val relStrings = RelativeTimeStrings(
+            justNow = "just now",
+            minutesAgo = { "$it m ago" },
+            hoursAgo = { "$it h ago" },
+            daysAgo = { "$it d ago" },
+        )
+        val twoHoursAgoMs = now - 2 * 3_600_000L
+        val formattedTime = formatRelativeAndAbsoluteTime(
+            timeEpochMs = twoHoursAgoMs,
+            timeIso = "2023-11-14T20:13:20Z",
+            nowEpochMs = now,
+            strings = relStrings,
+        )
+        assertTrue(formattedTime.startsWith("2 h ago ("))
+        assertTrue(formattedTime.endsWith("UTC)"))
+
         val withUrl = feature(
             id = "eq-9",
             layer = "earthquakes",
@@ -132,16 +151,23 @@ class MapFilterAndShareTest {
             source = "USGS",
             url = "https://earthquake.usgs.gov/earthquakes/eventpage/eq-9",
         )
-        val text = formatEventShareText(withUrl)
+        val shareStrings = ShareTextStrings(
+            layerLabel = "Earthquakes",
+            severityLine = "Severity: S3 • Layer: Earthquakes",
+            magnitudeSuffix = " • M5.8",
+            timeLine = "Time: $formattedTime",
+            sourceLine = "Source: USGS",
+            coordinatesLine = "Coordinates: 20.000, 10.000",
+        )
+        val text = formatEventShareText(withUrl, shareStrings)
         assertTrue(text.contains("M 5.8 - Tonga"))
-        assertTrue(text.contains("Severity: S3"))
-        assertTrue(text.contains("M5.8"))
-        assertTrue(text.contains("Time (UTC): 2026-12-08T00:00:00Z"))
+        assertTrue(text.contains("Severity: S3 • Layer: Earthquakes • M5.8"))
+        assertTrue(text.contains("Time: 2 h ago ("))
         assertTrue(text.contains("Source: USGS"))
         assertTrue(text.contains("https://earthquake.usgs.gov/earthquakes/eventpage/eq-9"))
 
         val withoutUrl = withUrl.copy(url = null)
-        val fallbackText = formatEventShareText(withoutUrl)
+        val fallbackText = formatEventShareText(withoutUrl, shareStrings)
         assertFalse(fallbackText.contains("https://"))
         assertTrue(fallbackText.contains("Coordinates: 20.000, 10.000"))
     }

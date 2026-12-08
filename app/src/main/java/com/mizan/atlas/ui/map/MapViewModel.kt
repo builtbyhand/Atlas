@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -122,6 +123,7 @@ class MapViewModel @Inject constructor(
     private val filterRepository: MapFilterRepository,
     private val savedStateHandle: SavedStateHandle,
     @Named("defaultDispatcher") private val computeDispatcher: CoroutineDispatcher,
+    @Named("mapClockTicker") private val clockTicker: Flow<Long>,
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(MapControlState())
@@ -132,19 +134,26 @@ class MapViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { activeIds -> repository.observeFeatures(activeIds) }
 
-    val uiState: StateFlow<MapUiState> = combine(
+    private val filteredFeaturesFlow = combine(
         featuresFlow,
-        repository.observeAllLayerMeta(),
         filterRepository.filters,
+        clockTicker,
+    ) { features, filterPrefs, nowEpochMs ->
+        Triple(features, filterPrefs, nowEpochMs)
+    }
+
+    val uiState: StateFlow<MapUiState> = combine(
+        filteredFeaturesFlow,
+        repository.observeAllLayerMeta(),
         controls,
         cameraFlow,
-    ) { features, meta, filterPrefs, control, camera ->
+    ) { (features, filterPrefs, nowEpochMs), meta, control, camera ->
         val activeIds = control.enabledLayers.map { it.id }.toSet()
         val enabledFeatures = features.filter { it.layer in activeIds }
         val visibleFeatures = filterMapFeatures(
             features = enabledFeatures,
             prefs = filterPrefs,
-            nowEpochMs = System.currentTimeMillis(),
+            nowEpochMs = nowEpochMs,
         )
         val eventListItems = queryVisibleEvents(
             features = visibleFeatures,

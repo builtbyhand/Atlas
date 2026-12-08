@@ -1,15 +1,25 @@
 package com.mizan.atlas.ui.map
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -36,70 +46,81 @@ data class MapPanelActions(
     val onResetFilters: () -> Unit = {},
 )
 
-internal fun LazyListScope.mapActionChips(
+@Composable
+internal fun MapActionsButton(
     uiState: MapUiState,
     onOpenLayerSheet: () -> Unit,
     onOpenFilterSheet: () -> Unit,
     onOpenEventList: () -> Unit,
     onShareSnapshot: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    item(key = "layers-sheet") {
-        FilterChip(
-            selected = uiState.isLayerSheetOpen,
-            onClick = onOpenLayerSheet,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Layers,
-                    contentDescription = null,
-                    modifier = Modifier.size(AtlasSpacing.iconSmall),
-                )
-            },
-            label = { Text(text = stringResource(R.string.map_layers_button)) },
-        )
+    var expanded by remember { mutableStateOf(false) }
+    val containerColor = if (uiState.hasActiveFilters || uiState.hasOpenPanel) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    item(key = "filters-sheet") {
-        FilterChip(
-            selected = uiState.isFilterSheetOpen || uiState.hasActiveFilters,
-            onClick = onOpenFilterSheet,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.FilterList,
-                    contentDescription = null,
-                    modifier = Modifier.size(AtlasSpacing.iconSmall),
-                )
-            },
-            label = { Text(text = stringResource(R.string.map_filters_button)) },
-        )
+    val contentColor = if (uiState.hasActiveFilters || uiState.hasOpenPanel) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
-    item(key = "events-list") {
-        FilterChip(
-            selected = uiState.isEventListOpen,
-            onClick = onOpenEventList,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                    contentDescription = null,
-                    modifier = Modifier.size(AtlasSpacing.iconSmall),
-                )
-            },
-            label = {
-                Text(text = "${stringResource(R.string.map_events_button)} (${uiState.eventListItems.size})")
-            },
-        )
-    }
-    item(key = "share-snapshot") {
-        FilterChip(
-            selected = false,
-            onClick = onShareSnapshot,
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(AtlasSpacing.iconSmall),
-                )
-            },
-            label = { Text(text = stringResource(R.string.map_share_snapshot)) },
-        )
+    Box(modifier = modifier) {
+        FilledTonalIconButton(
+            onClick = { expanded = true },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = containerColor,
+                contentColor = contentColor,
+            ),
+            modifier = Modifier.size(AtlasSpacing.minTouchTarget),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.map_actions_button),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.map_layers_button)) },
+                leadingIcon = { Icon(Icons.Outlined.Layers, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onOpenLayerSheet()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.map_filters_button)) },
+                leadingIcon = { Icon(Icons.Outlined.FilterList, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onOpenFilterSheet()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text("${stringResource(R.string.map_events_button)} (${uiState.eventListItems.size})")
+                },
+                leadingIcon = {
+                    Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, contentDescription = null)
+                },
+                onClick = {
+                    expanded = false
+                    onOpenEventList()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.map_share_snapshot)) },
+                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onShareSnapshot()
+                },
+            )
+        }
     }
 }
 

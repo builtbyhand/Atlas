@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -79,7 +80,13 @@ class MapViewModelTest {
             tsunami = false,
         )
         val repo = FakeLayerRepository(initial = listOf(eq, fire))
-        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
+        val vm = MapViewModel(
+            repo,
+            FakeMapFilterRepository(),
+            SavedStateHandle(),
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -121,7 +128,13 @@ class MapViewModelTest {
     @Test
     fun refreshFailureSurfacesErrorMessage() = runTest(dispatcher) {
         val repo = FakeLayerRepository(nextResult = RefreshResult.Failure("Timeout"))
-        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
+        val vm = MapViewModel(
+            repo,
+            FakeMapFilterRepository(),
+            SavedStateHandle(),
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -139,7 +152,13 @@ class MapViewModelTest {
                 "disasters" to LayerMetaSnapshot("disasters", 5_000L, 2),
             ),
         )
-        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
+        val vm = MapViewModel(
+            repo,
+            FakeMapFilterRepository(),
+            SavedStateHandle(),
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -193,7 +212,13 @@ class MapViewModelTest {
             tsunami = false,
         )
         val repo = FakeLayerRepository(initial = listOf(smallEq, bigEq))
-        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher)
+        val vm = MapViewModel(
+            repo,
+            FakeMapFilterRepository(),
+            SavedStateHandle(),
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -220,6 +245,43 @@ class MapViewModelTest {
         assertFalse(vm.uiState.value.isEventListOpen)
         assertEquals("usgs:small", vm.uiState.value.selectedFeature?.id)
         assertNotNull(vm.uiState.value.flyToTarget)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun periodicClockTickReEvaluatesTimeWindowFilters() = runTest(dispatcher) {
+        val t0 = 1_700_000_000_000L
+        val expiringEq = MapFeature(
+            id = "usgs:expiring",
+            layer = "earthquakes",
+            title = "M 4.9 - Peru",
+            severity = 2,
+            timeIso = "2026-12-08T00:00:00Z",
+            timeEpochMs = t0 - 3_570_000L, // 59m 30s before t0
+            source = "USGS",
+            url = null,
+            lon = -77.0,
+            lat = -12.0,
+            depthKm = 20.0,
+            magnitude = 4.9,
+            place = "Peru",
+            tsunami = false,
+        )
+        val clockFlow = MutableStateFlow(t0)
+        val repo = FakeLayerRepository(initial = listOf(expiringEq))
+        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher, clockFlow)
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        vm.applyFilterAction(MapFilterAction.SetEarthquakeWindow(MapTimeWindow.LAST_HOUR))
+        advanceUntilIdle()
+        assertEquals(listOf("usgs:expiring"), vm.uiState.value.features.map { it.id })
+
+        // Advance clock by 60 seconds so the event is now 60m 30s old (outside 1h window).
+        clockFlow.value = t0 + 60_000L
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.features.isEmpty())
 
         collectJob.cancel()
     }

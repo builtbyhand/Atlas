@@ -9,13 +9,14 @@
   - Updated the `adsb.lol` adhoc API key URL to `https://www.adsb.lol/mmb`. (`M6b` was not started while the key is pending.)
 - **Time & Size Filters (`MapFilterModels.kt`, `MapFilterRepository.kt`, `MapFilterSheet.kt`, `AppModule.kt`, `MapViewModel.kt`):**
   - On-device filtering over cached features using `MapTimeWindow` (`1h`, `24h`, `7d`, `All`) for earthquakes, wildfires, and disasters, plus minimum magnitude (`All`, `2.5+`, `4.5+`, `6.0+`) for earthquakes.
-  - Persisted via Jetpack DataStore (`atlas_map_filters`), applied in `MapViewModel.uiState` on `@Named("defaultDispatcher")` (`Dispatchers.Default`), with a compact/side-pane filter sheet and reset action.
-- **Event List View (`MapEventListSheet.kt`, `MapScreen.kt`, `MapPanelActions.kt`):**
-  - Scrollable list of currently visible/enabled/filtered events with live search, `Severity` / `Time` sorting, and shared `SeverityBadge`.
-  - Shown as a modal bottom sheet on Compact widths, side pane on Medium/Expanded widths, and bottom pane in tabletop posture; tapping an item flies the camera to it and opens its detail sheet using the single `MapView` instance.
-- **Event & Map Snapshot Sharing (`MapShareHelper.kt`, `MapLibreView.kt`, `MapScreen.kt`, `file_paths.xml`, `AndroidManifest.xml`):**
-  - **Share event:** Shares formatted text (title, severity, layer, magnitude when present, UTC time, source, and URL or coordinate fallback) via `Intent.ACTION_SEND`.
-  - **Map screenshot sharing:** Triggers `MapLibreMap.snapshot`, composites attribution text (`MapLibre • OpenFreeMap • OpenStreetMap contributors`) onto the bitmap on `Dispatchers.Default`, writes PNG to `cacheDir/shared/`, and shares via `FileProvider` (`${applicationId}.fileprovider`).
+  - Persisted via Jetpack DataStore (`atlas_map_filters`), evaluated in `MapViewModel.uiState` on `@Named("defaultDispatcher")` (`Dispatchers.Default`), and re-evaluated every `60_000L` ms via `@Named("mapClockTicker")` while `uiState` is subscribed.
+- **Top Overlay & Filtered Events List (`MapScreen.kt`, `MapPanelActions.kt`, `MapEventListSheet.kt`):**
+  - Kept layer toggles first in `LayerChipBar` (followed by `Legend` and freshness/refresh), and moved `Layers`, `Filters`, `Events (N)`, and `Share map` into a single pinned `48dp` `MapActionsButton` (`FilledTonalIconButton` + `DropdownMenu`) on the trailing edge of `MapTopOverlay`.
+  - Renamed the list header to `Filtered events (%1$d)` to reflect all enabled and filtered events. Event rows use localized human layer labels and relative + absolute UTC timestamps (`"2 h ago (2026-12-08 01:25 UTC)"`).
+  - Shown as a modal bottom sheet on Compact widths, side pane on Medium/Expanded widths, and bottom pane in tabletop posture; tapping an item flies the single `MapView` instance to it and opens its detail sheet.
+- **Event & Map Snapshot Sharing (`MapShareHelper.kt`, `MapLibreView.kt`, `strings.xml`, `file_paths.xml`, `AndroidManifest.xml`):**
+  - **Share event:** Uses string resources (`map_share_severity_line`, `map_share_magnitude_suffix`, `map_share_time_line`, `map_share_source_line`, `map_share_coordinates_line`), human layer labels, and relative + absolute UTC timestamps via `Intent.ACTION_SEND`.
+  - **Map screenshot sharing:** Triggers `MapLibreMap.snapshot`, composites `OpenFreeMap © OpenMapTiles • Data © OpenStreetMap contributors • USGS, FIRMS, GDACS, NWS, IODA` (matching OpenFreeMap & OpenStreetMap attribution requirements, also updated in About `about_source_openfreemap`), deletes stale files in `cacheDir/shared` before writing the new PNG, and shares via `FileProvider` (`${applicationId}.fileprovider`).
 
 ### Build, Test, and Lint Output
 
@@ -27,8 +28,8 @@
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
 
-BUILD SUCCESSFUL in 2m 54s
-109 actionable tasks: 34 executed, 75 up-to-date
+BUILD SUCCESSFUL in 2m 38s
+109 actionable tasks: 50 executed, 59 up-to-date
 ```
 - **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
   - `AlertEvaluatorTest`: `tests=4, failures=0, errors=0, skipped=0`
@@ -40,12 +41,12 @@ BUILD SUCCESSFUL in 2m 54s
   - `AlertsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
   - `FeedViewModelTest`: `tests=7, failures=0, errors=0, skipped=0`
   - `MapTapClassificationTest`: `tests=5, failures=0, errors=0, skipped=0`
-  - `MapViewModelTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `MapViewModelTest`: `tests=5, failures=0, errors=0, skipped=0`
   - `MarketsPriceFormatTest`: `tests=1, failures=0, errors=0, skipped=0`
   - `MarketsViewModelTest`: `tests=2, failures=0, errors=0, skipped=0`
   - `SettingsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
   - `MotionAndTokensTest`: `tests=2, failures=0, errors=0, skipped=0`
-  - **Total:** `tests=39, failures=0, errors=0, skipped=0`
+  - **Total:** `tests=40, failures=0, errors=0, skipped=0`
 
 ### Unverified at Runtime
 - Live `MapLibreMap.snapshot` capture, `FileProvider` share sheet chooser intents, DataStore filter persistence across process restarts, TalkBack traversal, and adaptive layout transitions across Compact/Medium/Expanded/Tabletop widths are **unverified at runtime** (no emulator or physical device run).

@@ -170,6 +170,9 @@ private fun EventListItemRow(
     item: MapFeature,
     onClick: () -> Unit,
 ) {
+    val layerRes = MapLayer.entries.firstOrNull { it.id == item.layer }?.labelRes
+    val layerLabel = if (layerRes != null) stringResource(layerRes) else item.layer
+    val timeLabel = formatEventTimestamp(item.timeEpochMs, item.timeIso)
     ListItem(
         headlineContent = {
             Text(
@@ -180,7 +183,7 @@ private fun EventListItemRow(
         },
         supportingContent = {
             Text(
-                text = "${item.source} • ${item.layer} • ${item.timeIso.take(16)}",
+                text = "${item.source} • $layerLabel • $timeLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

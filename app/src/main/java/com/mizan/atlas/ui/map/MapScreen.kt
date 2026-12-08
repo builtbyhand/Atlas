@@ -499,16 +499,27 @@ private fun MapTopOverlay(
             .padding(top = AtlasSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
     ) {
-        LayerChipBar(
-            uiState = uiState,
-            onToggleLayer = onToggleLayer,
-            onOpenLayerSheet = onOpenLayerSheet,
-            onOpenFilterSheet = onOpenFilterSheet,
-            onOpenEventList = onOpenEventList,
-            onShareSnapshot = onShareSnapshot,
-            onToggleLegend = onToggleLegend,
-            onRefresh = onRefresh,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = AtlasSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LayerChipBar(
+                uiState = uiState,
+                onToggleLayer = onToggleLayer,
+                onToggleLegend = onToggleLegend,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f),
+            )
+            MapActionsButton(
+                uiState = uiState,
+                onOpenLayerSheet = onOpenLayerSheet,
+                onOpenFilterSheet = onOpenFilterSheet,
+                onOpenEventList = onOpenEventList,
+                onShareSnapshot = onShareSnapshot,
+            )
+        }
 
         AnimatedVisibility(
             visible = uiState.isLegendExpanded,
@@ -749,24 +760,15 @@ private fun MapCompactDetailSheet(feature: MapFeature, onClose: () -> Unit) {
 private fun LayerChipBar(
     uiState: MapUiState,
     onToggleLayer: (MapLayer) -> Unit,
-    onOpenLayerSheet: () -> Unit,
-    onOpenFilterSheet: () -> Unit,
-    onOpenEventList: () -> Unit,
-    onShareSnapshot: () -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = AtlasSpacing.md),
+        modifier = modifier,
+        contentPadding = PaddingValues(start = AtlasSpacing.md, end = AtlasSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
     ) {
-        mapActionChips(
-            uiState = uiState,
-            onOpenLayerSheet = onOpenLayerSheet,
-            onOpenFilterSheet = onOpenFilterSheet,
-            onOpenEventList = onOpenEventList,
-            onShareSnapshot = onShareSnapshot,
-        )
         items(items = MapLayer.entries, key = { it.id }) { layer ->
             val enabled = layer in uiState.enabledLayers
             val count = uiState.layerMeta[layer.id]?.count ?: 0
