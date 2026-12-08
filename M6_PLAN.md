@@ -6,7 +6,10 @@
 
 ## 1. Scope Decisions
 - **Ships:** **Skipped** (`aisstream.io` disabled new signups/keys and shuts down permanently on December 31, 2026 UTC).
-- **Flights:** **`adsb.lol`** primary (`api.adsb.lol`, ODbL 1.0), with **OpenSky Network** (`opensky-network.org`) as optional fallback.
+- **Flights:** **`adsb.lol`** (`api.adsb.lol`, ODbL 1.0) with **`ADSB_LOL_API_KEY`** (adhoc tier `1,000 req/day` via `https://www.adsb.lol/request`).
+  - **OpenSky removed:** Returned `HTTP 522` (`19,571 ms` timeout) from the deployed Cloudflare Worker.
+  - **`airplanes.live` rejected as free fallback:** Live spike from the deployed Worker returned `HTTP 403` (`{"error": "Please visit https://airplanes.live/api-plans"}`, `48 ms`); `airplanes.live` requires a paid API plan (starting at `$25/mo` non-commercial / `$125/mo` commercial).
+  - **Timeouts:** All outbound provider calls enforce a `5 s` timeout (`AbortSignal.timeout(5000)`).
 - **Region-Based Alerts (M10):** Will use **user-selected regions** (saved bounding boxes / regions), **never GPS location**.
 
 ---
@@ -52,8 +55,7 @@
 ---
 
 ## 4. Keys & Secret Names
-- `ADSB_LOL_API_KEY` (optional `x-api-key` for `adsb.lol` adhoc `1,000/day` or feeder `7,200/day` tier; keyless works for spike/dev).
-- `OPENSKY_CLIENT_ID` & `OPENSKY_CLIENT_SECRET` (optional OAuth2 client credentials if enabling OpenSky fallback).
+- `ADSB_LOL_API_KEY` (`x-api-key` for `adsb.lol` adhoc `1,000/day` tier via `https://www.adsb.lol/request`; keyless `500/day/IP` hit `x-ratelimit-remaining: 0` / `HTTP 429` on shared Cloudflare Worker egress IPs).
 - Zero API keys in the Android app.
 
 ---

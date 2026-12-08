@@ -1,5 +1,17 @@
 # Milestone Report
 
+## M6a Flights Provider Spike & `airplanes.live` Evaluation (2026-12-08)
+
+- **Endpoint:** `GET /v1/flights/spike` (protected by `x-atlas-spike-secret` matching `FLIGHTS_SPIKE_SECRET`, `Cache-Control: public, max-age=30` via `caches.default`, `AbortSignal.timeout(5000)` on all outbound calls; to be removed once M6a is closed).
+- **Live Deployed Worker Results (`0e8f1413-e026-4bbd-863b-a51028910353`, `?lat=51.5&lon=-0.1&distNm=100`):**
+  - Unauthenticated request: `HTTP 401` (`{"error":"unauthorized","message":"Missing or invalid spike secret"}`).
+  - **`adsb.lol` (keyless):** `status: 429` (`ok: false`, `wallMs: 1046 ms`), `x-ratelimit-limit: 500, 500;w=86400`, **`x-ratelimit-remaining: 0`**, `x-ratelimit-reset: 74132` *(shared Cloudflare egress IP exhausted; earlier run on `2026-12-07` had `status: 200`, `264` aircraft, `x-ratelimit-remaining: 90`, Worker `cpuMs: 5`)*.
+  - **`airplanes.live` (keyless):** `status: 403` (`ok: false`, `wallMs: 48 ms`), `error: {"error": "Please visit https://airplanes.live/api-plans"}` *(requires paid plan starting at `$25/mo` non-commercial / `$125/mo` commercial; not viable as a free fallback)*.
+  - **`opensky`:** Removed after returning `HTTP 522` (`19,571 ms` timeout) from Cloudflare Workers.
+- **Worker Tests:** `cd worker && npm run typecheck && npm test` passed (`6 passed (6)` files, `27 passed (27)` tests).
+
+---
+
 ## M6a Flights Provider Spike (Deployed Worker Verification)
 
 - **Endpoint:** `GET /v1/flights/spike` (now protected by `x-atlas-spike-secret` matching Worker secret `FLIGHTS_SPIKE_SECRET`, `Cache-Control: public, max-age=30` via `caches.default`, `4s` upstream timeout; to be removed once M6a is reviewed).

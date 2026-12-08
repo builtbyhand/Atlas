@@ -63,8 +63,6 @@ export interface Env {
   NASA_FIRMS_MAP_KEY?: string;
   UCDP_ACCESS_TOKEN?: string;
   ADSB_LOL_API_KEY?: string;
-  OPENSKY_CLIENT_ID?: string;
-  OPENSKY_CLIENT_SECRET?: string;
   FLIGHTS_SPIKE_SECRET?: string;
 }
 

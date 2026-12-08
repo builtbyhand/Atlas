@@ -1,31 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { buildAdsbLolUrl, buildOpenSkyUrl, type FlightSpikeReport } from "../src/flightsSpike";
+import { buildAdsbLolUrl, buildAirplanesLiveUrl, type FlightSpikeReport } from "../src/flightsSpike";
 import worker, { type Env } from "../src/index";
 
 describe("M6a flights spike endpoint", () => {
-  it("builds adsb.lol radius URL and OpenSky bbox URL", () => {
+  it("builds adsb.lol and airplanes.live radius URLs", () => {
     expect(buildAdsbLolUrl(51.5, -0.1, 100)).toBe(
       "https://api.adsb.lol/v2/lat/51.5000/lon/-0.1000/dist/100",
     );
-    const sky = new URL(buildOpenSkyUrl(51.5, -0.1, 60));
-    expect(sky.origin + sky.pathname).toBe("https://opensky-network.org/api/states/all");
-    expect(Number(sky.searchParams.get("lamax")) - Number(sky.searchParams.get("lamin"))).toBeCloseTo(2, 2);
+    expect(buildAirplanesLiveUrl(51.5, -0.1, 100)).toBe(
+      "https://api.airplanes.live/v2/point/51.5000/-0.1000/100",
+    );
   });
 
-  it("calls both providers on GET /v1/flights/spike and returns status, count, and rate-limit headers", async () => {
+  it("protects GET /v1/flights/spike with secret header, caches 30s, and reports both providers", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.signal).toBeDefined();
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes("api.adsb.lol")) {
         return new Response(JSON.stringify({ ac: [{ hex: "abc123" }, { hex: "def456" }] }), {
           status: 200,
-          headers: { "x-envoy-upstream-service-time": "2" },
+          headers: { "x-ratelimit-remaining": "90" },
         });
       }
-      if (url.includes("opensky-network.org")) {
-        return new Response(JSON.stringify({ states: [["a"], ["b"], ["c"]] }), {
-          status: 200,
-          headers: { "x-rate-limit-remaining": "399" },
+      if (url.includes("api.airplanes.live")) {
+        return new Response(JSON.stringify({ error: "Please visit https://airplanes.live/api-plans" }), {
+          status: 403,
         });
       }
       return new Response("Not found", { status: 404 });
@@ -49,13 +49,14 @@ describe("M6a flights spike endpoint", () => {
       expect(res.headers.get("cache-control")).toBe("public, max-age=30");
       const report = (await res.json()) as FlightSpikeReport;
       expect(report.providers).toHaveLength(2);
+
       const adsb = report.providers.find((p) => p.provider === "adsb.lol");
-      const sky = report.providers.find((p) => p.provider === "opensky");
+      const al = report.providers.find((p) => p.provider === "airplanes.live");
       expect(adsb?.status).toBe(200);
       expect(adsb?.count).toBe(2);
-      expect(sky?.status).toBe(200);
-      expect(sky?.count).toBe(3);
-      expect(sky?.rateLimitHeaders["x-rate-limit-remaining"]).toBe("399");
+      expect(adsb?.rateLimitHeaders["x-ratelimit-remaining"]).toBe("90");
+      expect(al?.status).toBe(403);
+      expect(al?.ok).toBe(false);
     } finally {
       globalThis.fetch = originalFetch;
     }
