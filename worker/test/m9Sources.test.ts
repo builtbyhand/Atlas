@@ -36,6 +36,52 @@ describe("M9a worker sources", () => {
     expect(mapEonetSeverity("seaLakeIce", null, null)).toBe(0);
   });
 
+  it("sorts EONET by severity then recency before capping and supports MultiPolygon", () => {
+    const raw = {
+      events: [
+        {
+          id: "ICE_1",
+          title: "Sea Ice Berg",
+          categories: [{ id: "seaLakeIce", title: "Sea and Lake Ice" }],
+          geometry: [{ type: "Point", coordinates: [-50, -65], date: "2026-12-08T03:00:00Z" }],
+        },
+        {
+          id: "VOLC_1",
+          title: "Volcano Eruption",
+          categories: [{ id: "volcanoes", title: "Volcanoes" }],
+          geometry: [
+            {
+              type: "MultiPolygon",
+              coordinates: [[[[14, 37], [16, 37], [16, 39], [14, 39], [14, 37]]]],
+              date: "2026-12-07T12:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "STORM_1",
+          title: "Major Hurricane",
+          categories: [{ id: "severeStorms", title: "Severe Storms" }],
+          geometry: [
+            {
+              type: "Point",
+              coordinates: [-70, 22],
+              magnitudeValue: 105,
+              magnitudeUnit: "kts",
+              date: "2026-12-08T01:00:00Z",
+            },
+          ],
+        },
+      ],
+    };
+
+    const capped = normalizeEonetEvents(raw, 2);
+    expect(capped.truncated).toBe(true);
+    expect(capped.features.map((f) => f.properties.id)).toEqual(["eonet:STORM_1", "eonet:VOLC_1"]);
+    const volcCoords = capped.features[1].geometry.coordinates;
+    expect(volcCoords[0]).toBeCloseTo(14.8, 1);
+    expect(volcCoords[1]).toBeCloseTo(37.8, 1);
+  });
+
   it("normalizes real NOAA SWPC scales and Kp forecast fixtures", () => {
     const scales = JSON.parse(readFileSync(fixturePath("swpc_noaa_scales.json"), "utf8"));
     const kp = JSON.parse(readFileSync(fixturePath("swpc_kp_forecast.json"), "utf8"));

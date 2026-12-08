@@ -43,7 +43,11 @@ data class MapPanelActions(
     val onSetEarthquakeMinMag: (Double) -> Unit = {},
     val onSetWildfireWindow: (MapTimeWindow) -> Unit = {},
     val onSetDisasterWindow: (MapTimeWindow) -> Unit = {},
+    val onSetEonetWindow: (MapTimeWindow) -> Unit = {},
     val onResetFilters: () -> Unit = {},
+    val onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
+    val onRetryPointWeather: () -> Unit = {},
+    val onClosePointWeather: () -> Unit = {},
 )
 
 @Composable
@@ -139,6 +143,9 @@ internal fun handleMapKeyEvent(
         Key.Two -> { onToggleLayer(MapLayer.WILDFIRES); true }
         Key.Three -> { onToggleLayer(MapLayer.DISASTERS); true }
         Key.Four -> { onToggleLayer(MapLayer.WEATHER_ALERTS); true }
+        Key.Five -> { onToggleLayer(MapLayer.CONFLICT); true }
+        Key.Six -> { onToggleLayer(MapLayer.OUTAGES); true }
+        Key.Seven -> { onToggleLayer(MapLayer.EONET); true }
         Key.L -> {
             if (isLayerSheetOpen) onCloseLayerSheet() else onOpenLayerSheet()
             true

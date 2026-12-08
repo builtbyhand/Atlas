@@ -39,6 +39,7 @@ internal fun MapCompactFilterSheet(
     onSetEqMinMag: (Double) -> Unit,
     onSetFireWindow: (MapTimeWindow) -> Unit,
     onSetDisasterWindow: (MapTimeWindow) -> Unit,
+    onSetEonetWindow: (MapTimeWindow) -> Unit = {},
     onReset: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -54,6 +55,7 @@ internal fun MapCompactFilterSheet(
             onSetEqMinMag = onSetEqMinMag,
             onSetFireWindow = onSetFireWindow,
             onSetDisasterWindow = onSetDisasterWindow,
+            onSetEonetWindow = onSetEonetWindow,
             onReset = onReset,
             onClose = onClose,
         )
@@ -67,6 +69,7 @@ internal fun FilterSheetContent(
     onSetEqMinMag: (Double) -> Unit,
     onSetFireWindow: (MapTimeWindow) -> Unit,
     onSetDisasterWindow: (MapTimeWindow) -> Unit,
+    onSetEonetWindow: (MapTimeWindow) -> Unit = {},
     onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -121,6 +124,11 @@ internal fun FilterSheetContent(
             label = stringResource(R.string.map_filters_disaster_window),
             selected = prefs.disasterTimeWindow,
             onSelect = onSetDisasterWindow,
+        )
+        TimeWindowSelector(
+            label = stringResource(R.string.map_filters_eonet_window),
+            selected = prefs.eonetTimeWindow,
+            onSelect = onSetEonetWindow,
         )
     }
 }

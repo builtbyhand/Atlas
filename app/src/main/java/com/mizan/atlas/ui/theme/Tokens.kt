@@ -47,6 +47,7 @@ object AtlasColors {
     val LayerWeatherAlert = Color(0xFF6366F1)
     val LayerConflict = Color(0xFFD946EF)
     val LayerOutage = Color(0xFF14B8A6)
+    val LayerEonet = Color(0xFF10B981)
 
     val LayerEarthquakeStroke = Color(0xFF38BDF8)
     val LayerWildfireStroke = Color(0xFFFB923C)
@@ -54,6 +55,7 @@ object AtlasColors {
     val LayerWeatherAlertStroke = Color(0xFF6366F1)
     val LayerConflictStroke = Color(0xFFD946EF)
     val LayerOutageStroke = Color(0xFF14B8A6)
+    val LayerEonetStroke = Color(0xFF34D399)
 
     val DarkPrimaryContainer = Color(0xFF15385C)
     val DarkOnPrimaryContainer = Color(0xFFD6E9FF)

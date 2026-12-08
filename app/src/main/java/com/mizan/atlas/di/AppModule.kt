@@ -12,9 +12,11 @@ import com.mizan.atlas.data.map.MapFilterRepository
 import com.mizan.atlas.data.repository.DefaultLayerRepository
 import com.mizan.atlas.data.repository.DefaultMarketsRepository
 import com.mizan.atlas.data.repository.DefaultNewsRepository
+import com.mizan.atlas.data.repository.DefaultTelemetryStatusRepository
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.MarketsRepository
 import com.mizan.atlas.data.repository.NewsRepository
+import com.mizan.atlas.data.repository.TelemetryStatusRepository
 import com.mizan.atlas.data.settings.DataStoreSettingsRepository
 import com.mizan.atlas.data.settings.SettingsRepository
 import dagger.Binds
@@ -132,4 +134,10 @@ abstract class RepositoryModule {
     abstract fun bindMapFilterRepository(
         impl: DataStoreMapFilterRepository,
     ): MapFilterRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTelemetryStatusRepository(
+        impl: DefaultTelemetryStatusRepository,
+    ): TelemetryStatusRepository
 }

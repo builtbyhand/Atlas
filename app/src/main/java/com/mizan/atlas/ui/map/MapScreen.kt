@@ -126,7 +126,14 @@ fun MapScreen(
             onSetEarthquakeMinMag = { viewModel.applyFilterAction(MapFilterAction.SetEarthquakeMinMag(it)) },
             onSetWildfireWindow = { viewModel.applyFilterAction(MapFilterAction.SetWildfireWindow(it)) },
             onSetDisasterWindow = { viewModel.applyFilterAction(MapFilterAction.SetDisasterWindow(it)) },
+            onSetEonetWindow = { viewModel.applyFilterAction(MapFilterAction.SetEonetWindow(it)) },
             onResetFilters = { viewModel.applyFilterAction(MapFilterAction.Reset) },
+            onMapLongClick = { lat, lon ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.handlePointWeather(PointWeatherAction.Load(lat, lon))
+            },
+            onRetryPointWeather = { viewModel.handlePointWeather(PointWeatherAction.Retry) },
+            onClosePointWeather = { viewModel.handlePointWeather(PointWeatherAction.Dismiss) },
         ),
         modifier = modifier,
     )
@@ -188,6 +195,7 @@ fun MapScreenContent(
             onOpenFilterSheet = panelActions.onOpenFilterSheet,
             onOpenEventList = panelActions.onOpenEventList,
             onShareSnapshot = { snapshotRequestToken++ },
+            onMapLongClick = panelActions.onMapLongClick,
             onSnapshotCaptured = { bitmap ->
                 coroutineScope.launch { shareMapSnapshot(context, bitmap, snapshotAttribution) }
             },
@@ -285,6 +293,7 @@ private fun MapCanvasBox(
     onOpenFilterSheet: () -> Unit,
     onOpenEventList: () -> Unit,
     onShareSnapshot: () -> Unit,
+    onMapLongClick: (Double, Double) -> Unit,
     onSnapshotCaptured: (android.graphics.Bitmap) -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
@@ -310,6 +319,7 @@ private fun MapCanvasBox(
             onEmptyMapClick = onClearSelection,
             onCameraIdle = onCameraIdle,
             onFlyToConsumed = onFlyToConsumed,
+            onMapLongClick = onMapLongClick,
             snapshotRequestToken = snapshotRequestToken,
             onSnapshotCaptured = onSnapshotCaptured,
         )
@@ -393,6 +403,7 @@ private fun MapBottomTabletopPane(
                 onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
                 onSetFireWindow = panelActions.onSetWildfireWindow,
                 onSetDisasterWindow = panelActions.onSetDisasterWindow,
+                onSetEonetWindow = panelActions.onSetEonetWindow,
                 onReset = panelActions.onResetFilters,
                 onClose = panelActions.onCloseFilterSheet,
                 modifier = Modifier.safeDrawingPadding(),
@@ -406,6 +417,13 @@ private fun MapBottomTabletopPane(
                 onSortChange = panelActions.onEventSortChange,
                 onSelectFeature = onSelectFeature,
                 onClose = panelActions.onCloseEventList,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.pointWeatherState !is PointWeatherUiState.Hidden) {
+            PointWeatherContent(
+                state = uiState.pointWeatherState,
+                onRetry = panelActions.onRetryPointWeather,
+                onClose = panelActions.onClosePointWeather,
                 modifier = Modifier.safeDrawingPadding(),
             )
         } else if (uiState.selectedFeature != null) {
@@ -455,6 +473,7 @@ private fun MapCompactSheets(
             onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
             onSetFireWindow = panelActions.onSetWildfireWindow,
             onSetDisasterWindow = panelActions.onSetDisasterWindow,
+            onSetEonetWindow = panelActions.onSetEonetWindow,
             onReset = panelActions.onResetFilters,
             onClose = panelActions.onCloseFilterSheet,
         )
@@ -467,6 +486,12 @@ private fun MapCompactSheets(
             onSortChange = panelActions.onEventSortChange,
             onSelectFeature = onSelectFeature,
             onClose = panelActions.onCloseEventList,
+        )
+    } else if (uiState.pointWeatherState !is PointWeatherUiState.Hidden) {
+        MapCompactPointWeatherSheet(
+            state = uiState.pointWeatherState,
+            onRetry = panelActions.onRetryPointWeather,
+            onClose = panelActions.onClosePointWeather,
         )
     } else if (uiState.selectedFeature != null) {
         MapCompactDetailSheet(feature = uiState.selectedFeature, onClose = onClearSelection)
@@ -535,6 +560,10 @@ private fun MapTopOverlay(
         if (error != null) {
             MapErrorBanner(error = error, onRefresh = onRefresh)
         }
+        val activeTsunami = uiState.tsunamiMessages.firstOrNull()
+        if (activeTsunami != null) {
+            TsunamiAlertBanner(message = activeTsunami)
+        }
     }
 }
 
@@ -568,6 +597,7 @@ private fun MapSidePane(
                 onSetEqMinMag = panelActions.onSetEarthquakeMinMag,
                 onSetFireWindow = panelActions.onSetWildfireWindow,
                 onSetDisasterWindow = panelActions.onSetDisasterWindow,
+                onSetEonetWindow = panelActions.onSetEonetWindow,
                 onReset = panelActions.onResetFilters,
                 onClose = panelActions.onCloseFilterSheet,
                 modifier = Modifier.safeDrawingPadding(),
@@ -581,6 +611,13 @@ private fun MapSidePane(
                 onSortChange = panelActions.onEventSortChange,
                 onSelectFeature = onSelectFeature,
                 onClose = panelActions.onCloseEventList,
+                modifier = Modifier.safeDrawingPadding(),
+            )
+        } else if (uiState.pointWeatherState !is PointWeatherUiState.Hidden) {
+            PointWeatherContent(
+                state = uiState.pointWeatherState,
+                onRetry = panelActions.onRetryPointWeather,
+                onClose = panelActions.onClosePointWeather,
                 modifier = Modifier.safeDrawingPadding(),
             )
         } else if (uiState.selectedFeature != null) {
@@ -679,6 +716,7 @@ private fun SeverityLegendCard(modifier: Modifier = Modifier) {
                         MapLayer.WEATHER_ALERTS -> AtlasColors.LayerWeatherAlert
                         MapLayer.CONFLICT -> AtlasColors.LayerConflict
                         MapLayer.OUTAGES -> AtlasColors.LayerOutage
+                        MapLayer.EONET -> AtlasColors.LayerEonet
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -847,6 +885,9 @@ fun FeatureDetailContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         DetailRow(label = stringResource(R.string.detail_layer), value = feature.layer)
+        if (feature.layer == MapLayer.EONET.id && !feature.place.isNullOrBlank()) {
+            DetailRow(label = stringResource(R.string.detail_category), value = feature.place)
+        }
         if (feature.magnitude != null) {
             DetailRow(
                 label = stringResource(R.string.detail_magnitude),

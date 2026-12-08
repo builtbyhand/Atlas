@@ -104,6 +104,7 @@ fun AlertsScreen(
         onSetThreshold = viewModel::setLayerThreshold,
         onSetQuietHours = viewModel::setQuietHours,
         onClearHistory = viewModel::clearHistory,
+        onRefreshTelemetry = viewModel::refreshTelemetry,
         modifier = modifier,
     )
 }
@@ -118,6 +119,7 @@ fun AlertsContent(
     onSetThreshold: (AlertLayer, Int) -> Unit,
     onSetQuietHours: (Boolean, Int, Int) -> Unit,
     onClearHistory: () -> Unit,
+    onRefreshTelemetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -140,6 +142,15 @@ fun AlertsContent(
                 item(key = "permission_banner") {
                     PermissionCard(onRequestPermission = onRequestPermission)
                 }
+            }
+            item(key = "space_weather") {
+                SpaceWeatherCard(
+                    spaceWeather = state.spaceWeather,
+                    onRefresh = onRefreshTelemetry,
+                )
+            }
+            item(key = "tsunami_status") {
+                TsunamiStatusCard(tsunami = state.tsunami)
             }
             item(key = "monitoring") {
                 MonitoringCard(
@@ -470,6 +481,7 @@ private fun layerLabelRes(layer: AlertLayer): Int = when (layer) {
     AlertLayer.WILDFIRES -> R.string.layer_wildfires
     AlertLayer.DISASTERS -> R.string.layer_disasters
     AlertLayer.WEATHER_ALERTS -> R.string.layer_weather_alerts
+    AlertLayer.EONET -> R.string.layer_eonet
 }
 
 private fun previewAlertsState(): AlertsUiState = AlertsUiState(

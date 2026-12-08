@@ -5,6 +5,12 @@ import com.mizan.atlas.data.alerts.AlertPreferences
 import com.mizan.atlas.data.alerts.AlertPreferencesRepository
 import com.mizan.atlas.data.local.AlertHistoryDao
 import com.mizan.atlas.data.local.AlertHistoryEntity
+import com.mizan.atlas.data.model.PointWeather
+import com.mizan.atlas.data.model.SpaceWeatherKp
+import com.mizan.atlas.data.model.SpaceWeatherStatus
+import com.mizan.atlas.data.model.TsunamiStatus
+import com.mizan.atlas.data.repository.TelemetryStatusRepository
+import com.mizan.atlas.data.settings.UnitsPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -41,13 +47,15 @@ class AlertsViewModelTest {
     fun updatesThresholdsQuietHoursAndClearsHistory() = runTest {
         val prefsRepo = FakeAlertPreferencesRepository()
         val dao = FakeAlertsDao()
-        val vm = AlertsViewModel(prefsRepo, dao)
+        val vm = AlertsViewModel(prefsRepo, dao, FakeTelemetryRepo())
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.uiState.collect()
         }
 
         assertTrue(vm.uiState.value.preferences.backgroundChecksEnabled)
         assertEquals(1, vm.uiState.value.history.size)
+        assertEquals(2.67, vm.uiState.value.spaceWeather?.currentKp?.value ?: 0.0, 0.01)
+        assertTrue(vm.uiState.value.tsunami?.messages?.isEmpty() == true)
 
         vm.setBackgroundChecksEnabled(false)
         vm.setLayerThreshold(AlertLayer.EARTHQUAKES, 4)
@@ -92,6 +100,27 @@ class AlertsViewModelTest {
         override suspend fun recordNotifiedIds(newIds: Set<String>) {
             idsFlow.value = idsFlow.value + newIds
         }
+    }
+
+    private class FakeTelemetryRepo : TelemetryStatusRepository {
+        override suspend fun fetchSpaceWeather(): Result<SpaceWeatherStatus> = Result.success(
+            SpaceWeatherStatus(
+                currentKp = SpaceWeatherKp(
+                    value = 2.67,
+                    timeTag = "2026-12-08T03:00:00",
+                    status = "estimated",
+                ),
+            ),
+        )
+
+        override suspend fun fetchTsunami(): Result<TsunamiStatus> =
+            Result.success(TsunamiStatus(messages = emptyList()))
+
+        override suspend fun fetchPointWeather(
+            lat: Double,
+            lon: Double,
+            units: UnitsPreference,
+        ): Result<PointWeather> = Result.success(PointWeather())
     }
 
     private class FakeAlertsDao : AlertHistoryDao {

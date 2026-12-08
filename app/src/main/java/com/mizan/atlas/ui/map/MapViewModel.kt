@@ -12,9 +12,13 @@ import com.mizan.atlas.data.map.MapFilterRepository
 import com.mizan.atlas.data.map.filterMapFeatures
 import com.mizan.atlas.data.map.queryVisibleEvents
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.data.model.TsunamiMessageItem
+import com.mizan.atlas.data.model.classifyMapLongPress
 import com.mizan.atlas.data.repository.LayerMetaSnapshot
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
+import com.mizan.atlas.data.repository.TelemetryStatusRepository
+import com.mizan.atlas.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,12 +30,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -42,6 +48,7 @@ enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
     WEATHER_ALERTS("weather_alerts", R.string.layer_weather_alerts),
     CONFLICT("conflict", R.string.layer_conflict),
     OUTAGES("outages", R.string.layer_outages),
+    EONET("eonet", R.string.layer_eonet),
 }
 
 enum class MapPanel {
@@ -84,6 +91,8 @@ data class MapUiState(
     val errorMessage: String? = null,
     val flyToTarget: CameraFlyTarget? = null,
     val cameraState: CameraState = CameraState(),
+    val pointWeatherState: PointWeatherUiState = PointWeatherUiState.Hidden,
+    val tsunamiMessages: List<TsunamiMessageItem> = emptyList(),
 ) {
     val latestUpdatedAtEpochMs: Long?
         get() = enabledLayers
@@ -98,7 +107,8 @@ data class MapUiState(
             isFilterSheetOpen ||
             isEventListOpen ||
             selectedFeature != null ||
-            clusterFeatures.isNotEmpty()
+            clusterFeatures.isNotEmpty() ||
+            pointWeatherState !is PointWeatherUiState.Hidden
 }
 
 private data class MapControlState(
@@ -114,6 +124,9 @@ private data class MapControlState(
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     val flyToTarget: CameraFlyTarget? = null,
+    val pointWeatherState: PointWeatherUiState = PointWeatherUiState.Hidden,
+    val lastPointWeatherTarget: Pair<Double, Double>? = null,
+    val tsunamiMessages: List<TsunamiMessageItem> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -121,6 +134,8 @@ private data class MapControlState(
 class MapViewModel @Inject constructor(
     private val repository: LayerRepository,
     private val filterRepository: MapFilterRepository,
+    private val telemetryRepository: TelemetryStatusRepository,
+    private val settingsRepository: SettingsRepository,
     private val savedStateHandle: SavedStateHandle,
     @Named("defaultDispatcher") private val computeDispatcher: CoroutineDispatcher,
     @Named("mapClockTicker") private val clockTicker: Flow<Long>,
@@ -191,6 +206,8 @@ class MapViewModel @Inject constructor(
             errorMessage = control.errorMessage,
             flyToTarget = control.flyToTarget,
             cameraState = camera,
+            pointWeatherState = control.pointWeatherState,
+            tsunamiMessages = control.tsunamiMessages,
         )
     }
         .flowOn(computeDispatcher)
@@ -202,6 +219,11 @@ class MapViewModel @Inject constructor(
 
     init {
         refresh()
+        viewModelScope.launch {
+            telemetryRepository.fetchTsunami().onSuccess { status ->
+                controls.update { it.copy(tsunamiMessages = status.messages) }
+            }
+        }
     }
 
     fun toggleLayer(layer: MapLayer) {
@@ -232,6 +254,7 @@ class MapViewModel @Inject constructor(
                 isEventListOpen = panel == MapPanel.EVENTS,
                 selectedFeature = if (hasPanel) null else it.selectedFeature,
                 clusterFeatureIds = if (hasPanel) emptyList() else it.clusterFeatureIds,
+                pointWeatherState = if (hasPanel) PointWeatherUiState.Hidden else it.pointWeatherState,
             )
         }
     }
@@ -255,7 +278,53 @@ class MapViewModel @Inject constructor(
                     filterRepository.setWildfireTimeWindow(action.window)
                 is MapFilterAction.SetDisasterWindow ->
                     filterRepository.setDisasterTimeWindow(action.window)
+                is MapFilterAction.SetEonetWindow ->
+                    filterRepository.setEonetTimeWindow(action.window)
                 MapFilterAction.Reset -> filterRepository.resetFilters()
+            }
+        }
+    }
+
+    fun handlePointWeather(action: PointWeatherAction) {
+        if (action is PointWeatherAction.Dismiss) {
+            controls.update { it.copy(pointWeatherState = PointWeatherUiState.Hidden) }
+            return
+        }
+        val target = when (action) {
+            is PointWeatherAction.Load -> classifyMapLongPress(action.lat, action.lon)
+            PointWeatherAction.Retry -> controls.value.lastPointWeatherTarget?.let {
+                classifyMapLongPress(it.first, it.second)
+            }
+            PointWeatherAction.Dismiss -> null
+        } ?: return
+
+        controls.update {
+            it.copy(
+                selectedFeature = null,
+                clusterFeatureIds = emptyList(),
+                isLayerSheetOpen = false,
+                isFilterSheetOpen = false,
+                isEventListOpen = false,
+                lastPointWeatherTarget = target.lat to target.lon,
+                pointWeatherState = PointWeatherUiState.Loading(target.lat, target.lon),
+            )
+        }
+        viewModelScope.launch {
+            val units = settingsRepository.settings.first().units
+            val result = telemetryRepository.fetchPointWeather(target.lat, target.lon, units)
+            controls.update { state ->
+                val nextWeather = result.fold(
+                    onSuccess = { PointWeatherUiState.Success(it, units) },
+                    onFailure = { err ->
+                        PointWeatherUiState.Error(
+                            lat = target.lat,
+                            lon = target.lon,
+                            message = err.message ?: "Request failed",
+                            isOffline = err is IOException,
+                        )
+                    },
+                )
+                state.copy(pointWeatherState = nextWeather)
             }
         }
     }
@@ -273,6 +342,7 @@ class MapViewModel @Inject constructor(
                 isLayerSheetOpen = false,
                 isFilterSheetOpen = false,
                 isEventListOpen = false,
+                pointWeatherState = PointWeatherUiState.Hidden,
                 flyToTarget = CameraFlyTarget(lon = feature.lon, lat = feature.lat),
             )
         }
@@ -287,6 +357,7 @@ class MapViewModel @Inject constructor(
                 isLayerSheetOpen = false,
                 isFilterSheetOpen = false,
                 isEventListOpen = false,
+                pointWeatherState = PointWeatherUiState.Hidden,
             )
         }
     }

@@ -84,6 +84,14 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         baseOpacity = 0.92f,
         clusterOffset = -12f to -7f,
     )
+    MapLayer.EONET -> LayerVisualSpec(
+        clusterColor = AtlasColors.LayerEonet.toArgb(),
+        strokeColor = AtlasColors.LayerEonetStroke.toArgb(),
+        strokeWidth = 2.25f,
+        radiusOffset = 0.5f,
+        baseOpacity = 0.94f,
+        clusterOffset = -12f to -14f,
+    )
 }
 
 internal fun applyBasemapContrast(style: Style, darkTheme: Boolean) {

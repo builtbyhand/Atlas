@@ -73,6 +73,25 @@ export function mapEonetSeverity(
   return 0;
 }
 
+function extractPolygonCentroid(rings: unknown[]): [number, number] | null {
+  const outer = Array.isArray(rings[0]) ? (rings[0] as unknown[]) : [];
+  let sumLon = 0;
+  let sumLat = 0;
+  let count = 0;
+  for (const pt of outer) {
+    if (Array.isArray(pt) && pt.length >= 2) {
+      const lon = Number(pt[0]);
+      const lat = Number(pt[1]);
+      if (Number.isFinite(lon) && Number.isFinite(lat)) {
+        sumLon += lon;
+        sumLat += lat;
+        count++;
+      }
+    }
+  }
+  return count > 0 ? [sumLon / count, sumLat / count] : null;
+}
+
 function extractPointCoordinates(geom: EonetGeometry): [number, number] | null {
   const coords = geom.coordinates;
   if (!Array.isArray(coords)) return null;
@@ -83,25 +102,11 @@ function extractPointCoordinates(geom: EonetGeometry): [number, number] | null {
       return [lon, lat];
     }
   }
-  if (geom.type === "Polygon" && Array.isArray(coords[0]) && Array.isArray(coords[0][0])) {
-    const ring = coords[0] as unknown[];
-    let sumLon = 0;
-    let sumLat = 0;
-    let count = 0;
-    for (const pt of ring) {
-      if (Array.isArray(pt) && pt.length >= 2) {
-        const lon = Number(pt[0]);
-        const lat = Number(pt[1]);
-        if (Number.isFinite(lon) && Number.isFinite(lat)) {
-          sumLon += lon;
-          sumLat += lat;
-          count++;
-        }
-      }
-    }
-    if (count > 0) {
-      return [sumLon / count, sumLat / count];
-    }
+  if (geom.type === "Polygon") {
+    return extractPolygonCentroid(coords);
+  }
+  if (geom.type === "MultiPolygon" && Array.isArray(coords[0])) {
+    return extractPolygonCentroid(coords[0] as unknown[]);
   }
   return null;
 }
@@ -112,7 +117,6 @@ export function normalizeEonetEvents(raw: unknown, cap: number = EONET_CAP): Atl
   const features: AtlasFeature[] = [];
 
   for (const ev of events) {
-    if (features.length >= cap) break;
     const id = typeof ev.id === "string" ? ev.id.trim() : "";
     const title = typeof ev.title === "string" ? ev.title.trim() : "";
     if (!id || !title) continue;
@@ -174,10 +178,17 @@ export function normalizeEonetEvents(raw: unknown, cap: number = EONET_CAP): Atl
     });
   }
 
+  features.sort((a, b) => {
+    if (b.properties.severity !== a.properties.severity) {
+      return b.properties.severity - a.properties.severity;
+    }
+    return Date.parse(b.properties.time) - Date.parse(a.properties.time);
+  });
+
   return {
     type: "FeatureCollection",
     maxFeatures: MAX_FEATURES_PER_RESPONSE,
-    truncated: events.length > cap,
-    features,
+    truncated: features.length > cap,
+    features: features.slice(0, cap),
   };
 }

@@ -1,5 +1,62 @@
 # Milestone Report
 
+## M9b: Android — EONET Layer, Space Weather & Tsunami Cards, Point Weather Long-Press (2026-12-08)
+
+> **Status:** Implemented, Detekt-clean, unit-tested, and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**. M6b (Flights) was not started.
+
+### What Was Implemented
+- **M9a Pre-M9b Worker Follow-ups (`worker/src/eonet.ts`, `worker/test/m9Sources.test.ts`, `DECISIONS.md`, Version `038b0972-8178-4d8b-afd4-d993e4179875`):**
+  - Sorted EONET events by severity descending then recency descending before applying the `100`-event cap so `seaLakeIce` events cannot crowd out `volcanoes` or `severeStorms`; added `MultiPolygon` centroid support and unit tests (`7` files, `34` tests passing).
+  - Documented in `DECISIONS.md` that `GET /v1/weather/point` is public/unauthenticated and recommended a Cloudflare WAF per-IP rate-limiting rule (e.g. `30 req/min/IP`) alongside `0.1°` rounding and the 10-minute edge cache.
+  - **Live Post-Deploy Observability (`038b0972-8178-4d8b-afd4-d993e4179875`, checked at `04:26Z`):**
+    - `5,20,35,50 * * * *` (`04:20:47Z`, includes `space_weather` + `weather_alerts`): `cpuTimeMs: 10`, `wallTimeMs: 174`, **0 `exceededCpu`**.
+    - `25,55 * * * *` (`04:25:33Z`): `cpuTimeMs: 16`, `wallTimeMs: 12240`, **0 `exceededCpu`**.
+    - `*/15 * * * *` (`04:30Z`) and `10,40 * * * *` (`04:40Z`) had not yet reached their next scheduled UTC ticks at `04:26Z`.
+- **`MapLayer.EONET` (`MapViewModel.kt`, `Tokens.kt`, `MapLayerStyling.kt`, `MapScreen.kt`, `MapPanelActions.kt`, `MapFilterModels.kt`, `MapFilterRepository.kt`, `MapFilterSheet.kt`, `AtlasModels.kt`, `AlertPreferences.kt`):**
+  - Added `MapLayer.EONET` (`id = "eonet"`) with distinct emerald color tokens (`LayerEonet` / `LayerEonetStroke`), distinct cluster offset (`-12f, -14f`), legend swatch, `Layers` sheet toggle, keyboard shortcut (`Key.Seven`), `eonetTimeWindow` DataStore filter, `categoryTitle` detail row (`DetailRow`), and consistent `AlertLayer.EONET` entry in alerts preferences.
+- **Space Weather & Tsunami Cards (`DESIGN_SPEC.md`, `M9Models.kt`, `AtlasApiClient.kt`, `TelemetryStatusRepository.kt`, `AlertsViewModel.kt`, `AlertsTelemetryCards.kt`, `AlertsScreen.kt`, `MapScreen.kt`):**
+  - Documented Section 5 placement in `DESIGN_SPEC.md`: Space Weather status card (`Kp` index, NOAA `G`/`S`/`R` scale badges, 3-day outlook) and Tsunami status card (`"No active tsunami messages"` empty state or active bulletins) at the top of `AlertsScreen`, plus a conditional `TsunamiAlertBanner` in `MapTopOverlay` only when active messages exist.
+- **Point Weather on Map Long-Press (`MapLibreView.kt`, `PointWeatherSheet.kt`, `MapViewModel.kt`, `MapScreen.kt`):**
+  - Wired `MapLibreMap.OnMapLongClickListener` (separate from `OnMapClickListener` so dot/cluster taps are unaffected) to fetch `GET /v1/weather/point` once per long press, respecting `UnitsPreference` (`Metric` / `Imperial`), with loading, error + retry, offline state, and Open-Meteo CC BY 4.0 attribution in `ModalBottomSheet` (Compact), `360dp` side pane (Medium/Expanded), or bottom pane (Tabletop).
+- **About & Attributions (`strings.xml`, `SettingsScreen.kt`):**
+  - Added NASA EONET v3, NOAA SWPC & Tsunami Warning Centers, and Open-Meteo (CC BY 4.0) credits.
+
+### Build, Test, and Lint Output
+
+#### Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)
+```text
+> Task :app:detekt
+> Task :app:assembleDebug
+> Task :app:testDebugUnitTest
+> Task :app:lintVitalRelease
+> Task :app:assembleRelease
+
+BUILD SUCCESSFUL in 2m 6s
+109 actionable tasks: 21 executed, 88 up-to-date
+```
+- **Unit test counts (exact from `app/build/test-results/testDebugUnitTest/TEST-*.xml`):**
+  - `AlertEvaluatorTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `MapFilterAndShareTest`: `tests=4, failures=0, errors=0, skipped=0`
+  - `EarthquakeParserTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `M9TelemetryParserTest`: `tests=3, failures=0, errors=0, skipped=0`
+  - `MarketsParserTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `NewsParserTest`: `tests=3, failures=0, errors=0, skipped=0`
+  - `DefaultLayerRepositoryTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `AlertsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `FeedViewModelTest`: `tests=7, failures=0, errors=0, skipped=0`
+  - `MapTapClassificationTest`: `tests=6, failures=0, errors=0, skipped=0`
+  - `MapViewModelTest`: `tests=6, failures=0, errors=0, skipped=0`
+  - `MarketsPriceFormatTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `MarketsViewModelTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - `SettingsViewModelTest`: `tests=1, failures=0, errors=0, skipped=0`
+  - `MotionAndTokensTest`: `tests=2, failures=0, errors=0, skipped=0`
+  - **Total:** `tests=45, failures=0, errors=0, skipped=0`
+
+### Unverified at Runtime
+- Live `MapLibreMap` long-press gesture, EONET circle/cluster layer rendering, `AlertsScreen` Space Weather & Tsunami cards, `PointWeatherSheet` across Compact/Medium/Expanded/Tabletop layouts, and TalkBack traversal are **unverified at runtime** (no emulator or physical device run).
+
+---
+
 ## M9a: Worker — NASA EONET, NOAA SWPC Space Weather, NOAA Tsunami & Open-Meteo Point Proxy (2026-12-08)
 
 > **Status:** Implemented, typechecked, unit/contract-tested with real saved fixtures, and deployed to `atlas-api.mizanmuhammad20.workers.dev` (Version `71bc5d5e-b06a-4e2f-9c39-caa5f9798a2b`). M9b (Android) and M6b (Flights) were not started.

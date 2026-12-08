@@ -20,6 +20,7 @@ interface MapFilterRepository {
     suspend fun setEarthquakeMinMagnitude(minMagnitude: Double)
     suspend fun setWildfireTimeWindow(window: MapTimeWindow)
     suspend fun setDisasterTimeWindow(window: MapTimeWindow)
+    suspend fun setEonetTimeWindow(window: MapTimeWindow)
     suspend fun resetFilters()
 }
 
@@ -34,6 +35,7 @@ class DataStoreMapFilterRepository @Inject constructor(
             earthquakeMinMagnitude = prefs[KEY_EQ_MIN_MAG] ?: 0.0,
             wildfireTimeWindow = MapTimeWindow.fromCode(prefs[KEY_FIRE_WINDOW]),
             disasterTimeWindow = MapTimeWindow.fromCode(prefs[KEY_DISASTER_WINDOW]),
+            eonetTimeWindow = MapTimeWindow.fromCode(prefs[KEY_EONET_WINDOW]),
         )
     }
 
@@ -53,6 +55,10 @@ class DataStoreMapFilterRepository @Inject constructor(
         context.mapFilterDataStore.edit { it[KEY_DISASTER_WINDOW] = window.code }
     }
 
+    override suspend fun setEonetTimeWindow(window: MapTimeWindow) {
+        context.mapFilterDataStore.edit { it[KEY_EONET_WINDOW] = window.code }
+    }
+
     override suspend fun resetFilters() {
         context.mapFilterDataStore.edit { it.clear() }
     }
@@ -62,5 +68,6 @@ class DataStoreMapFilterRepository @Inject constructor(
         val KEY_EQ_MIN_MAG = doublePreferencesKey("eq_min_magnitude")
         val KEY_FIRE_WINDOW = stringPreferencesKey("wildfire_time_window")
         val KEY_DISASTER_WINDOW = stringPreferencesKey("disaster_time_window")
+        val KEY_EONET_WINDOW = stringPreferencesKey("eonet_time_window")
     }
 }

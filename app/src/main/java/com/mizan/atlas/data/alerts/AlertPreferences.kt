@@ -9,6 +9,7 @@ enum class AlertLayer(val id: String) {
     WILDFIRES("wildfires"),
     DISASTERS("disasters"),
     WEATHER_ALERTS("weather_alerts"),
+    EONET("eonet"),
     ;
 
     companion object {

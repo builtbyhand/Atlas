@@ -25,6 +25,7 @@ sealed interface MapFilterAction {
     data class SetEarthquakeMinMag(val minMagnitude: Double) : MapFilterAction
     data class SetWildfireWindow(val window: MapTimeWindow) : MapFilterAction
     data class SetDisasterWindow(val window: MapTimeWindow) : MapFilterAction
+    data class SetEonetWindow(val window: MapTimeWindow) : MapFilterAction
     data object Reset : MapFilterAction
 }
 
@@ -33,12 +34,14 @@ data class MapFilterPreferences(
     val earthquakeMinMagnitude: Double = 0.0,
     val wildfireTimeWindow: MapTimeWindow = MapTimeWindow.ALL,
     val disasterTimeWindow: MapTimeWindow = MapTimeWindow.ALL,
+    val eonetTimeWindow: MapTimeWindow = MapTimeWindow.ALL,
 ) {
     val hasActiveFilters: Boolean
         get() = earthquakeTimeWindow != MapTimeWindow.ALL ||
             earthquakeMinMagnitude > 0.0 ||
             wildfireTimeWindow != MapTimeWindow.ALL ||
-            disasterTimeWindow != MapTimeWindow.ALL
+            disasterTimeWindow != MapTimeWindow.ALL ||
+            eonetTimeWindow != MapTimeWindow.ALL
 
     companion object {
         val MAGNITUDE_OPTIONS = listOf(0.0, 2.5, 4.5, 6.0)
@@ -63,6 +66,7 @@ private fun matchesLayerFilter(
         (feature.magnitude ?: 0.0) >= prefs.earthquakeMinMagnitude
     "wildfires" -> withinWindow(feature.timeEpochMs, prefs.wildfireTimeWindow, nowEpochMs)
     "disasters" -> withinWindow(feature.timeEpochMs, prefs.disasterTimeWindow, nowEpochMs)
+    "eonet" -> withinWindow(feature.timeEpochMs, prefs.eonetTimeWindow, nowEpochMs)
     else -> true
 }
 

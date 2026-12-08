@@ -2,11 +2,16 @@ package com.mizan.atlas.data.remote
 
 import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.data.model.AtlasGeoJsonParser
+import com.mizan.atlas.data.model.M9TelemetryParser
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.model.MarketsParser
 import com.mizan.atlas.data.model.MarketsSnapshot
 import com.mizan.atlas.data.model.NewsPage
 import com.mizan.atlas.data.model.NewsParser
+import com.mizan.atlas.data.model.PointWeather
+import com.mizan.atlas.data.model.SpaceWeatherStatus
+import com.mizan.atlas.data.model.TsunamiStatus
+import com.mizan.atlas.data.settings.UnitsPreference
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -126,5 +131,41 @@ class AtlasApiClient @Inject constructor(
         }.getOrElse { throwable ->
             FetchMarketsResult.Error(throwable.message ?: "Network request failed")
         }
+    }
+
+    suspend fun fetchSpaceWeather(): Result<SpaceWeatherStatus> = runCatching {
+        val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/space-weather")
+        if (response.status != HttpStatusCode.OK) {
+            error("Atlas API returned ${response.status.value}")
+        }
+        M9TelemetryParser.parseSpaceWeather(response.bodyAsText())
+            ?: error("Malformed space weather response")
+    }
+
+    suspend fun fetchTsunami(): Result<TsunamiStatus> = runCatching {
+        val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/tsunami")
+        if (response.status != HttpStatusCode.OK) {
+            error("Atlas API returned ${response.status.value}")
+        }
+        M9TelemetryParser.parseTsunami(response.bodyAsText())
+            ?: error("Malformed tsunami response")
+    }
+
+    suspend fun fetchPointWeather(
+        lat: Double,
+        lon: Double,
+        units: UnitsPreference,
+    ): Result<PointWeather> = runCatching {
+        val unitParam = if (units == UnitsPreference.IMPERIAL) "imperial" else "metric"
+        val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/weather/point") {
+            parameter("lat", lat)
+            parameter("lon", lon)
+            parameter("units", unitParam)
+        }
+        if (response.status != HttpStatusCode.OK) {
+            error("Atlas API returned ${response.status.value}")
+        }
+        M9TelemetryParser.parsePointWeather(response.bodyAsText())
+            ?: error("Malformed point weather response")
     }
 }

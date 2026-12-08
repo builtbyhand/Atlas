@@ -25,3 +25,8 @@
 - **Empty:** Plain explanation of why it is empty plus a single clear action.
 - **Error:** Specific, calm message naming what failed plus a Retry button.
 - **Offline:** Instant display of cached Room data with a calm offline status banner.
+
+## 5. M9 Status & Point-Weather Surfaces
+- **Space Weather Status Card:** Placed at the top of `AlertsScreen` (first card in the `LazyColumn`, `12dp` radius, `SurfaceVariant` / `Outline` hairline) using tabular numerals (`tnum`) for `Kp` index, NOAA `G`/`S`/`R` scale badges, and a 3-day outlook, keeping `Map` free of persistent telemetry cards.
+- **Tsunami Bulletins Card & Conditional Map Banner:** Placed on `AlertsScreen` below Space Weather showing `"No active tsunami messages"` when empty or active bulletins (type, region, time, source link) when non-empty; a compact alert banner appears in `MapTopOverlay` **only** when active tsunami messages exist.
+- **Point Weather on Map Long-Press:** Triggered exclusively by a map long-press (one request per long-press, separate from dot/cluster taps). Opens in the adaptive detail surface (`ModalBottomSheet` on Compact, `360dp` side pane on Medium/Expanded, bottom pane on tabletop), displaying loading/error/offline states, current conditions + 3-day forecast in `UnitsPreference` (`Metric`/`Imperial`), and Open-Meteo CC BY 4.0 attribution.

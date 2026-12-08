@@ -71,6 +71,7 @@ fun MapLibreView(
     onFlyToConsumed: () -> Unit,
     modifier: Modifier = Modifier,
     onClusterMembersClick: (List<String>) -> Unit = {},
+    onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
     snapshotRequestToken: Int = 0,
     onSnapshotCaptured: (Bitmap) -> Unit = {},
 ) {
@@ -88,6 +89,7 @@ fun MapLibreView(
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnFlyToConsumed by rememberUpdatedState(onFlyToConsumed)
     val currentInitialCamera by rememberUpdatedState(initialCamera)
+    val currentOnMapLongClick by rememberUpdatedState(onMapLongClick)
     val currentOnSnapshotCaptured by rememberUpdatedState(onSnapshotCaptured)
 
     val mapView = remember {
@@ -148,6 +150,7 @@ fun MapLibreView(
                         onClusterMembersClick = { currentOnClusterMembersClick(it) },
                         onEmptyClick = { currentOnEmptyClick() },
                         onCameraIdle = { lat, lon, z, b, t -> currentOnCameraIdle(lat, lon, z, b, t) },
+                        onMapLongClick = { lat, lon -> currentOnMapLongClick(lat, lon) },
                     )
                 }
             }
@@ -479,6 +482,7 @@ private fun configureInitialMap(
     onClusterMembersClick: (List<String>) -> Unit,
     onEmptyClick: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
+    onMapLongClick: (Double, Double) -> Unit,
 ) {
     map.cameraPosition = CameraPosition.Builder()
         .target(LatLng(initialCamera.lat, initialCamera.lon))
@@ -528,6 +532,10 @@ private fun configureInitialMap(
         } else {
             onEmptyClick()
         }
+        true
+    }
+    map.addOnMapLongClickListener { latLng ->
+        onMapLongClick(latLng.latitude, latLng.longitude)
         true
     }
 }

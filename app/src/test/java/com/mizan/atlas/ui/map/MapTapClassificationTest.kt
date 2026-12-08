@@ -1,6 +1,7 @@
 package com.mizan.atlas.ui.map
 
 import androidx.compose.ui.graphics.Color
+import com.mizan.atlas.data.model.classifyMapLongPress
 import com.mizan.atlas.ui.theme.AtlasDarkColorScheme
 import com.mizan.atlas.ui.theme.AtlasLightColorScheme
 import org.junit.Assert.assertEquals
@@ -85,5 +86,15 @@ class MapTapClassificationTest {
         assertFalse(leavesShareCoordinates(FeatureCollection.fromFeatures(arrayOf(sameA, far))))
         assertFalse(leavesShareCoordinates(FeatureCollection.fromFeatures(arrayOf(sameA))))
         assertFalse(leavesShareCoordinates(null))
+    }
+
+    @Test
+    fun classifyMapLongPress_validatesFiniteGeographicBounds() {
+        val valid = classifyMapLongPress(35.68, 139.74)
+        assertEquals(35.68, valid?.lat ?: 0.0, 0.0001)
+        assertEquals(139.74, valid?.lon ?: 0.0, 0.0001)
+        assertEquals(null, classifyMapLongPress(95.0, 10.0))
+        assertEquals(null, classifyMapLongPress(10.0, -190.0))
+        assertEquals(null, classifyMapLongPress(Double.NaN, 10.0))
     }
 }

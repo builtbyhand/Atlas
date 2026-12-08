@@ -7,9 +7,19 @@ import com.mizan.atlas.data.map.MapFilterPreferences
 import com.mizan.atlas.data.map.MapFilterRepository
 import com.mizan.atlas.data.map.MapTimeWindow
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.data.model.PointWeather
+import com.mizan.atlas.data.model.PointWeatherCurrent
+import com.mizan.atlas.data.model.SpaceWeatherStatus
+import com.mizan.atlas.data.model.TsunamiStatus
 import com.mizan.atlas.data.repository.LayerMetaSnapshot
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
+import com.mizan.atlas.data.repository.TelemetryStatusRepository
+import com.mizan.atlas.data.settings.AppSettings
+import com.mizan.atlas.data.settings.SettingsRepository
+import com.mizan.atlas.data.settings.ThemePreference
+import com.mizan.atlas.data.settings.UnitsPreference
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +93,8 @@ class MapViewModelTest {
         val vm = MapViewModel(
             repo,
             FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -131,6 +143,8 @@ class MapViewModelTest {
         val vm = MapViewModel(
             repo,
             FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -155,6 +169,8 @@ class MapViewModelTest {
         val vm = MapViewModel(
             repo,
             FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -215,6 +231,8 @@ class MapViewModelTest {
         val vm = MapViewModel(
             repo,
             FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -270,7 +288,15 @@ class MapViewModelTest {
         )
         val clockFlow = MutableStateFlow(t0)
         val repo = FakeLayerRepository(initial = listOf(expiringEq))
-        val vm = MapViewModel(repo, FakeMapFilterRepository(), SavedStateHandle(), dispatcher, clockFlow)
+        val vm = MapViewModel(
+            repo,
+            FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
+            SavedStateHandle(),
+            dispatcher,
+            clockFlow,
+        )
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -284,6 +310,84 @@ class MapViewModelTest {
         assertTrue(vm.uiState.value.features.isEmpty())
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun longPressPointWeatherRespectsUnitsAndSurfacesOfflineError() = runTest(dispatcher) {
+        val telemetry = FakeTelemetryStatusRepository()
+        val settings = FakeSettingsRepository(units = UnitsPreference.IMPERIAL)
+        val vm = MapViewModel(
+            FakeLayerRepository(),
+            FakeMapFilterRepository(),
+            telemetry,
+            settings,
+            SavedStateHandle(),
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        vm.handlePointWeather(PointWeatherAction.Load(35.68, 139.74))
+        advanceUntilIdle()
+        val success = vm.uiState.value.pointWeatherState as PointWeatherUiState.Success
+        assertEquals(UnitsPreference.IMPERIAL, success.units)
+        assertEquals(UnitsPreference.IMPERIAL, telemetry.lastRequestedUnits)
+
+        telemetry.nextError = IOException("No network")
+        vm.handlePointWeather(PointWeatherAction.Retry)
+        advanceUntilIdle()
+        val err = vm.uiState.value.pointWeatherState as PointWeatherUiState.Error
+        assertTrue(err.isOffline)
+
+        vm.handlePointWeather(PointWeatherAction.Dismiss)
+        advanceUntilIdle()
+        assertEquals(PointWeatherUiState.Hidden, vm.uiState.value.pointWeatherState)
+
+        collectJob.cancel()
+    }
+
+    private class FakeTelemetryStatusRepository : TelemetryStatusRepository {
+        var lastRequestedUnits: UnitsPreference? = null
+        var nextError: Throwable? = null
+
+        override suspend fun fetchSpaceWeather(): Result<SpaceWeatherStatus> =
+            Result.success(SpaceWeatherStatus())
+
+        override suspend fun fetchTsunami(): Result<TsunamiStatus> =
+            Result.success(TsunamiStatus())
+
+        override suspend fun fetchPointWeather(
+            lat: Double,
+            lon: Double,
+            units: UnitsPreference,
+        ): Result<PointWeather> {
+            lastRequestedUnits = units
+            val err = nextError
+            return if (err != null) {
+                Result.failure(err)
+            } else {
+                Result.success(
+                    PointWeather(
+                        latitude = lat,
+                        longitude = lon,
+                        current = PointWeatherCurrent(temperature = 68.0, windSpeed = 8.5),
+                    ),
+                )
+            }
+        }
+    }
+
+    private class FakeSettingsRepository(
+        units: UnitsPreference = UnitsPreference.METRIC,
+    ) : SettingsRepository {
+        private val flow = MutableStateFlow(AppSettings(units = units))
+        override val settings: Flow<AppSettings> = flow
+
+        override suspend fun setTheme(theme: ThemePreference) = Unit
+        override suspend fun setUnits(units: UnitsPreference) = Unit
+        override suspend fun setDataSaverEnabled(enabled: Boolean) = Unit
+        override suspend fun setDebugOverlayEnabled(enabled: Boolean) = Unit
     }
 
     private class FakeMapFilterRepository : MapFilterRepository {
@@ -304,6 +408,10 @@ class MapViewModelTest {
 
         override suspend fun setDisasterTimeWindow(window: MapTimeWindow) {
             state.value = state.value.copy(disasterTimeWindow = window)
+        }
+
+        override suspend fun setEonetTimeWindow(window: MapTimeWindow) {
+            state.value = state.value.copy(eonetTimeWindow = window)
         }
 
         override suspend fun resetFilters() {
