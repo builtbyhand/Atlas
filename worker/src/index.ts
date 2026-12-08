@@ -6,6 +6,7 @@ import {
   MAX_FEATURES_PER_RESPONSE,
   normalizeUsgsEarthquakes,
 } from "./earthquakes";
+import { EONET_EVENTS_URL, normalizeEonetEvents } from "./eonet";
 import {
   DEFAULT_FRED_SERIES,
   type MarketSeries,
@@ -26,7 +27,28 @@ import {
 } from "./news";
 import { buildIodaAlertsUrl, normalizeIodaAlerts } from "./outages";
 import { runFlightsSpike } from "./flightsSpike";
+import {
+  normalizeSpaceWeather,
+  type SpaceWeatherResponse,
+  type StoredSpaceWeatherRecord,
+  SWPC_KP_FORECAST_URL,
+  SWPC_SCALES_URL,
+} from "./spaceWeather";
+import {
+  mergeTsunamiMessages,
+  parseTsunamiAtom,
+  type StoredTsunamiRecord,
+  TSUNAMI_FEEDS,
+  type TsunamiMessage,
+  type TsunamiResponse,
+} from "./tsunami";
 import { normalizeNwsAlerts } from "./weatherAlerts";
+import {
+  buildOpenMeteoUrl,
+  normalizePointWeather,
+  roundCoord,
+  type WeatherUnits,
+} from "./weatherPoint";
 import {
   FREE_PLAN_FIRMS_ROW_CAP,
   FREE_PLAN_MERGED_WILDFIRES_CAP,
@@ -37,6 +59,9 @@ import {
 export type { LayerId, AtlasFeature, AtlasFeatureCollection } from "./earthquakes";
 export type { NewsItem, NewsResponse } from "./news";
 export type { MarketSeries, MarketsResponse } from "./markets";
+export type { SpaceWeatherResponse } from "./spaceWeather";
+export type { TsunamiResponse } from "./tsunami";
+export type { PointWeatherResponse } from "./weatherPoint";
 
 export interface LayerStatus {
   id: LayerId;
@@ -78,6 +103,7 @@ const DEFAULT_LAYERS: Array<{ id: LayerId; ttlSeconds: number }> = [
   { id: "weather_alerts", ttlSeconds: 900 },
   { id: "conflict", ttlSeconds: 21600 },
   { id: "outages", ttlSeconds: 1800 },
+  { id: "eonet", ttlSeconds: 3600 },
 ];
 
 const VALID_LAYERS = new Set<string>(DEFAULT_LAYERS.map((l) => l.id));
@@ -290,6 +316,159 @@ export async function pollOutagesToKv(
     env,
     fetcher
   );
+}
+
+export async function pollEonetToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+  await pollLayerToKv(
+    "eonet",
+    EONET_EVENTS_URL,
+    3600,
+    "application/json",
+    (text) => normalizeEonetEvents(JSON.parse(text)),
+    env,
+    (input, init) => fetcher(input, { ...init, signal: AbortSignal.timeout(5000) }),
+  );
+}
+
+export async function pollSpaceWeatherToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!env.ATLAS_KV) return;
+  try {
+    const [scalesRes, kpRes] = await Promise.all([
+      fetcher(SWPC_SCALES_URL, {
+        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        signal: AbortSignal.timeout(5000),
+      }),
+      fetcher(SWPC_KP_FORECAST_URL, {
+        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        signal: AbortSignal.timeout(5000),
+      }),
+    ]);
+    if (!scalesRes.ok || !kpRes.ok) {
+      console.error(`[cron:space_weather] HTTP scales=${scalesRes.status} kp=${kpRes.status}`);
+      return;
+    }
+    const [scalesJson, kpJson] = await Promise.all([scalesRes.json(), kpRes.json()]);
+    const nowIso = now.toISOString();
+    const normalized = normalizeSpaceWeather(scalesJson, kpJson, nowIso);
+    const etagPayload = JSON.stringify({
+      currentKp: normalized.currentKp,
+      scales: normalized.scales,
+      forecast: normalized.forecast,
+    });
+    const nextEtag = computeWeakEtag(etagPayload);
+    const rawExisting = await env.ATLAS_KV.get("space_weather");
+    if (rawExisting) {
+      try {
+        const parsed = JSON.parse(rawExisting) as Partial<StoredSpaceWeatherRecord>;
+        if (parsed.etag === nextEtag) return;
+      } catch {
+        // overwrite malformed KV entry
+      }
+    }
+    const dataJson = JSON.stringify(normalized);
+    const kvPayload =
+      `{"etag":${JSON.stringify(nextEtag)},"updatedAt":${JSON.stringify(nowIso)},` +
+      `"ttlSeconds":1800,"data":${dataJson}}`;
+    await env.ATLAS_KV.put("space_weather", kvPayload);
+  } catch (error) {
+    console.error("[cron:space_weather] poll failed", error);
+  }
+}
+
+async function getStoredSpaceWeather(env: Env): Promise<SpaceWeatherResponse> {
+  const empty: SpaceWeatherResponse = {
+    updatedAt: new Date().toISOString(),
+    source: "NOAA SWPC",
+    currentKp: null,
+    scales: {
+      g: { scale: 0, text: "none" },
+      s: { scale: 0, text: "none" },
+      r: { scale: 0, text: "none" },
+    },
+    forecast: { kpNext: [], days: [] },
+  };
+  if (!env.ATLAS_KV) return empty;
+  const raw = await env.ATLAS_KV.get("space_weather");
+  if (!raw) return empty;
+  try {
+    const parsed = JSON.parse(raw) as StoredSpaceWeatherRecord;
+    if (parsed.data && parsed.data.scales) return parsed.data;
+  } catch {
+    // ignore corrupt cache
+  }
+  return empty;
+}
+
+export async function pollTsunamiToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!env.ATLAS_KV) return;
+  try {
+    const results = await Promise.allSettled(
+      TSUNAMI_FEEDS.map(async (feed) => {
+        const res = await fetcher(feed.url, {
+          headers: { "user-agent": USER_AGENT, accept: "application/atom+xml, application/xml, text/xml" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status} from ${feed.center}`);
+        return parseTsunamiAtom(await res.text(), feed.center);
+      }),
+    );
+    const allSucceededOrEmpty: TsunamiMessage[][] = [];
+    let anySuccess = false;
+    for (const r of results) {
+      if (r.status === "fulfilled") {
+        anySuccess = true;
+        allSucceededOrEmpty.push(r.value);
+      } else {
+        console.error("[cron:tsunami] feed fetch failed:", r.reason);
+      }
+    }
+    if (!anySuccess) return;
+
+    const nowIso = now.toISOString();
+    const merged = mergeTsunamiMessages(allSucceededOrEmpty, nowIso);
+    const nextEtag = computeWeakEtag(JSON.stringify(merged.messages));
+    const rawExisting = await env.ATLAS_KV.get("tsunami");
+    if (rawExisting) {
+      try {
+        const parsed = JSON.parse(rawExisting) as Partial<StoredTsunamiRecord>;
+        if (parsed.etag === nextEtag) return;
+      } catch {
+        // overwrite malformed KV entry
+      }
+    }
+    const kvPayload =
+      `{"etag":${JSON.stringify(nextEtag)},"updatedAt":${JSON.stringify(nowIso)},` +
+      `"ttlSeconds":900,"data":${JSON.stringify(merged)}}`;
+    await env.ATLAS_KV.put("tsunami", kvPayload);
+  } catch (error) {
+    console.error("[cron:tsunami] poll failed", error);
+  }
+}
+
+async function getStoredTsunami(env: Env): Promise<TsunamiResponse> {
+  const empty: TsunamiResponse = {
+    updatedAt: new Date().toISOString(),
+    source: "NOAA Tsunami Warning Centers",
+    messages: [],
+  };
+  if (!env.ATLAS_KV) return empty;
+  const raw = await env.ATLAS_KV.get("tsunami");
+  if (!raw) return empty;
+  try {
+    const parsed = JSON.parse(raw) as StoredTsunamiRecord;
+    if (parsed.data && Array.isArray(parsed.data.messages)) return parsed.data;
+  } catch {
+    // ignore corrupt cache
+  }
+  return empty;
 }
 
 export async function pollConflictToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
@@ -582,6 +761,87 @@ export default {
       });
     }
 
+    if (request.method === "GET" && url.pathname === "/v1/space-weather") {
+      const data = await getStoredSpaceWeather(env);
+      const body = JSON.stringify(data);
+      const etag = computeWeakEtag(body);
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, { status: 304, headers: { etag } });
+      }
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=60",
+          etag,
+        },
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/tsunami") {
+      const data = await getStoredTsunami(env);
+      const body = JSON.stringify(data);
+      const etag = computeWeakEtag(body);
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, { status: 304, headers: { etag } });
+      }
+      return new Response(body, {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=60",
+          etag,
+        },
+      });
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/weather/point") {
+      const rawLat = url.searchParams.get("lat");
+      const rawLon = url.searchParams.get("lon");
+      const lat = rawLat !== null ? Number(rawLat) : Number.NaN;
+      const lon = rawLon !== null ? Number(rawLon) : Number.NaN;
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        return jsonResponse({ error: "invalid_coords", message: "lat/lon must be valid coordinates" }, 400);
+      }
+      const rawUnits = url.searchParams.get("units")?.toLowerCase();
+      const units: WeatherUnits = rawUnits === "imperial" ? "imperial" : "metric";
+      const roundedLat = roundCoord(lat);
+      const roundedLon = roundCoord(lon);
+
+      const cache = typeof caches !== "undefined" ? caches.default : null;
+      const cacheKeyUrl = new URL(url.origin + "/v1/weather/point");
+      cacheKeyUrl.searchParams.set("lat", roundedLat.toFixed(1));
+      cacheKeyUrl.searchParams.set("lon", roundedLon.toFixed(1));
+      cacheKeyUrl.searchParams.set("units", units);
+      const cacheKey = new Request(cacheKeyUrl.toString(), { method: "GET" });
+      const cached = cache ? await cache.match(cacheKey) : undefined;
+      if (cached) {
+        return cached;
+      }
+
+      try {
+        const upstreamRes = await fetch(buildOpenMeteoUrl(roundedLat, roundedLon, units), {
+          headers: { "user-agent": USER_AGENT, accept: "application/json" },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!upstreamRes.ok) {
+          return jsonResponse(
+            { error: "upstream_error", message: `Open-Meteo HTTP ${upstreamRes.status}` },
+            502,
+          );
+        }
+        const normalized = normalizePointWeather(await upstreamRes.json(), roundedLat, roundedLon, units);
+        const response = jsonResponse(normalized, 200, { "cache-control": "public, max-age=600" });
+        if (cache) {
+          await cache.put(cacheKey, response.clone());
+        }
+        return response;
+      } catch (error) {
+        console.error("[weather:point] fetch failed", error);
+        return jsonResponse({ error: "upstream_timeout", message: "Weather provider unavailable" }, 504);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/v1/flights/spike") {
       const expectedSecret = env.FLIGHTS_SPIKE_SECRET?.trim();
       const providedSecret = request.headers.get("x-atlas-spike-secret")?.trim();
@@ -690,6 +950,7 @@ export default {
 
     if (minute % 15 === 0) {
       tasks.push(pollEarthquakesToKv(env));
+      tasks.push(pollTsunamiToKv(env, fetch, scheduledDate));
       if (minute === 0 || minute === 30) {
         tasks.push(pollOutagesToKv(env, fetch, scheduledDate));
       }
@@ -699,11 +960,17 @@ export default {
       if (minute === 5 || minute === 35) {
         tasks.push(pollMarketsToKv(env, fetch, scheduledDate));
       }
+      if (minute === 20 || minute === 50) {
+        tasks.push(pollSpaceWeatherToKv(env, fetch, scheduledDate));
+      }
     }
     if (minute === 10 || minute === 40) {
       tasks.push(pollDisastersToKv(env));
       if (minute === 10 && hour % 6 === 0) {
         tasks.push(pollConflictToKv(env));
+      }
+      if (minute === 40) {
+        tasks.push(pollEonetToKv(env));
       }
     }
     if (minute === 25 || minute === 55) {

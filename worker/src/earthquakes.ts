@@ -4,7 +4,8 @@ export type LayerId =
   | "disasters"
   | "weather_alerts"
   | "conflict"
-  | "outages";
+  | "outages"
+  | "eonet";
 
 export interface AtlasFeatureProperties {
   id: string;

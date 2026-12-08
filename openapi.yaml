@@ -103,6 +103,67 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MarketsResponse"
+  /v1/space-weather:
+    get:
+      operationId: getSpaceWeather
+      summary: Fetch current NOAA SWPC Kp index, G/S/R scales, and short forecast
+      responses:
+        "200":
+          description: Space weather status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceWeatherResponse"
+  /v1/tsunami:
+    get:
+      operationId: getTsunami
+      summary: Fetch active NOAA NTWC/PTWC tsunami messages (empty list is healthy)
+      responses:
+        "200":
+          description: Tsunami bulletin status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TsunamiResponse"
+  /v1/weather/point:
+    get:
+      operationId: getPointWeather
+      summary: Fetch Open-Meteo current weather and 3-day forecast for a rounded coordinate
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: units
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [metric, imperial]
+            default: metric
+      responses:
+        "200":
+          description: Point weather forecast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointWeatherResponse"
+        "400":
+          description: Invalid coordinates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/devices:
     post:
       operationId: registerDevice
@@ -133,6 +194,7 @@ components:
         - weather_alerts
         - conflict
         - outages
+        - eonet
     LayerStatus:
       type: object
       required: [id, updatedAt, count, ttlSeconds]
@@ -315,3 +377,164 @@ components:
           type: string
         message:
           type: string
+    SpaceWeatherScaleEntry:
+      type: object
+      required: [scale, text]
+      properties:
+        scale:
+          type: integer
+        text:
+          type: string
+    SpaceWeatherResponse:
+      type: object
+      required: [updatedAt, source, currentKp, scales, forecast]
+      properties:
+        updatedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+        currentKp:
+          type: object
+          nullable: true
+          properties:
+            value:
+              type: number
+            timeTag:
+              type: string
+            status:
+              type: string
+        scales:
+          type: object
+          required: [g, s, r]
+          properties:
+            g:
+              $ref: "#/components/schemas/SpaceWeatherScaleEntry"
+            s:
+              $ref: "#/components/schemas/SpaceWeatherScaleEntry"
+            r:
+              $ref: "#/components/schemas/SpaceWeatherScaleEntry"
+        forecast:
+          type: object
+          required: [kpNext, days]
+          properties:
+            kpNext:
+              type: array
+              items:
+                type: object
+                required: [timeTag, kp]
+                properties:
+                  timeTag:
+                    type: string
+                  kp:
+                    type: number
+            days:
+              type: array
+              items:
+                type: object
+                required: [date, gScale, gText]
+                properties:
+                  date:
+                    type: string
+                  gScale:
+                    type: integer
+                  gText:
+                    type: string
+                  rMinorProb:
+                    type: integer
+                    nullable: true
+                  rMajorProb:
+                    type: integer
+                    nullable: true
+                  sProb:
+                    type: integer
+                    nullable: true
+    TsunamiMessage:
+      type: object
+      required: [id, type, region, time, center, lat, lon, url]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        region:
+          type: string
+        time:
+          type: string
+          format: date-time
+        center:
+          type: string
+        lat:
+          type: number
+          nullable: true
+        lon:
+          type: number
+          nullable: true
+        url:
+          type: string
+          nullable: true
+    TsunamiResponse:
+      type: object
+      required: [updatedAt, source, messages]
+      properties:
+        updatedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/TsunamiMessage"
+    PointWeatherResponse:
+      type: object
+      required: [latitude, longitude, units, source, attribution, current, daily]
+      properties:
+        latitude:
+          type: number
+        longitude:
+          type: number
+        units:
+          type: string
+          enum: [metric, imperial]
+        source:
+          type: string
+        attribution:
+          type: string
+        current:
+          type: object
+          required: [time, temperature, apparentTemperature, humidity, windSpeed, weatherCode, temperatureUnit, windSpeedUnit]
+          properties:
+            time:
+              type: string
+            temperature:
+              type: number
+            apparentTemperature:
+              type: number
+            humidity:
+              type: number
+            windSpeed:
+              type: number
+            weatherCode:
+              type: integer
+            temperatureUnit:
+              type: string
+            windSpeedUnit:
+              type: string
+        daily:
+          type: array
+          items:
+            type: object
+            required: [date, tempMax, tempMin, precipProbMax, weatherCode]
+            properties:
+              date:
+                type: string
+              tempMax:
+                type: number
+              tempMin:
+                type: number
+              precipProbMax:
+                type: integer
+                nullable: true
+              weatherCode:
+                type: integer

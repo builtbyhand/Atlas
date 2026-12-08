@@ -17,5 +17,8 @@ Atlas uses public data sources normalized through its backend. Required attribut
 - **RSS Publishers (`feeds.json`)** - BBC News, Al Jazeera English, NPR.
 - **ECB / Frankfurter** (`https://www.frankfurter.app/`) - Foreign exchange reference rates published by the European Central Bank (MIT / open-source).
 - **FRED (Federal Reserve Economic Data)** (`https://fred.stlouisfed.org/`) - Federal Reserve Bank of St. Louis macro, commodity, and index series (`fredgraph.csv` public chart download endpoint; delayed daily/EOD data).
-- **Open-Meteo** (`https://open-meteo.com/`) - Weather forecasts for non-commercial use under CC BY 4.0 (if enabled).
+- **NASA EONET** (`https://eonet.gsfc.nasa.gov/api/v3/`) - Earth Observatory Natural Event Tracker v3 open natural events (storms, volcanoes, floods, etc.; `wildfires` excluded to avoid duplicating NASA FIRMS). Public domain (US Government / NASA).
+- **NOAA Space Weather Prediction Center (SWPC)** (`https://www.swpc.noaa.gov/`) - Planetary K-index (`noaa-planetary-k-index-forecast.json`) and NOAA G/S/R scales (`noaa-scales.json`). Public domain (US Government).
+- **NOAA Tsunami Warning Centers (NTWC / PTWC)** (`https://www.tsunami.gov/`) - Active tsunami Atom bulletins (`PAAQAtom.xml`, `PHEBAtom.xml`). Public domain (US Government).
+- **Open-Meteo** (`https://open-meteo.com/`) - Point current weather and 3-day forecast for non-commercial use under **CC BY 4.0** (`Weather data by Open-Meteo.com`).
 - **ReliefWeb** (`https://reliefweb.int/`) - Humanitarian reports under CC BY 4.0 (requires approved `appname`, if enabled).

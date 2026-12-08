@@ -1,5 +1,53 @@
 # Milestone Report
 
+## M9a: Worker — NASA EONET, NOAA SWPC Space Weather, NOAA Tsunami & Open-Meteo Point Proxy (2026-12-08)
+
+> **Status:** Implemented, typechecked, unit/contract-tested with real saved fixtures, and deployed to `atlas-api.mizanmuhammad20.workers.dev` (Version `71bc5d5e-b06a-4e2f-9c39-caa5f9798a2b`). M9b (Android) and M6b (Flights) were not started.
+
+### What Was Implemented
+- **Verified Official Sources & Real Fixtures (`fixtures/`):**
+  - **NASA EONET v3 (`fixtures/nasa_eonet_events.json`):** `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100` (US Government / NASA public domain, no API key required).
+  - **NOAA SWPC (`fixtures/swpc_noaa_scales.json`, `fixtures/swpc_kp_forecast.json`, `fixtures/swpc_kp_index.json`):** `services.swpc.noaa.gov/products/noaa-scales.json` & `noaa-planetary-k-index-forecast.json` (US Government public domain, no API key required).
+  - **NOAA Tsunami Warning Centers (`fixtures/tsunami_paaq_atom.xml`, `fixtures/tsunami_pheb_atom.xml`):** `tsunami.gov/events/xml/PAAQAtom.xml` (NTWC) & `PHEBAtom.xml` (PTWC) (US Government public domain, no API key required).
+  - **Open-Meteo (`fixtures/open_meteo_point_forecast.json`):** `api.open-meteo.com/v1/forecast` (CC BY 4.0 for non-commercial use, no API key required).
+- **Worker Endpoints & Modules (`worker/src/`):**
+  - `GET /v1/layers/eonet` (`worker/src/eonet.ts`): Normalizes EONET v3 events with documented `0..4` severity mapping, excludes `wildfires` category to avoid duplicating NASA FIRMS, caps at `100` features, `AbortSignal.timeout(5000)`, polled hourly at `:40` on `10,40 * * * *`.
+  - `GET /v1/space-weather` (`worker/src/spaceWeather.ts`): Status object with current Kp, NOAA G/S/R scales, and 3-day / next-Kp forecast; `AbortSignal.timeout(5000)`, polled every 30m at `:20,:50` on `5,20,35,50 * * * *` with ETag change-only KV writes.
+  - `GET /v1/tsunami` (`worker/src/tsunami.ts`): Active NTWC + PTWC Atom messages (type, region, time, center, URL, and `lat`/`lon` only when present in `<geo:lat>`/`<geo:long>` or `<georss:point>`); empty feed returns healthy `200 OK` (`messages: []`); `AbortSignal.timeout(5000)`, polled every 15m on `*/15 * * * *` with ETag change-only KV writes.
+  - `GET /v1/weather/point?lat=&lon=&units=metric|imperial` (`worker/src/weatherPoint.ts`): Rounds `lat`/`lon` to `0.1°`, uses `caches.default` (`Cache-Control: public, max-age=600`), **0 KV writes**, `AbortSignal.timeout(5000)`, returns current conditions + 3-day daily forecast with Open-Meteo CC BY 4.0 attribution.
+- **Contracts & Docs:** Updated `openapi.yaml`, `worker/test/manifest.contract.test.ts`, `worker/test/m9Sources.test.ts`, `ATTRIBUTION.md`, and `DECISIONS.md`.
+
+### KV Writes-Per-Day Budget (Workers Free Plan: 1,000 writes/day limit)
+| Job | Trigger & Gating | Polls/day | Max KV Writes/day | Steady-State Notes |
+|---|---|---|---|---|
+| `earthquakes` | `*/15 * * * *` | 96 | 96 | ETag/collection-hash skip-if-unchanged |
+| `weather_alerts` | `5,20,35,50 * * * *` | 96 | 96 | ETag/collection-hash skip-if-unchanged |
+| `tsunami` (M9a) | `*/15 * * * *` | 96 | 96 | ETag skip-if-unchanged (~0–4 typical/day) |
+| `outages` | `*/15 * * * *` (`:00,:30`) | 48 | 48 | ETag skip-if-unchanged |
+| `markets` | `5,20,35,50 * * * *` (`:05,:35`) | 48 | 48 | Delayed daily/EOD reference |
+| `space_weather` (M9a) | `5,20,35,50 * * * *` (`:20,:50`) | 48 | 48 | ETag skip-if-unchanged (~16–48 typical/day) |
+| `disasters` | `10,40 * * * *` | 48 | 48 | ETag skip-if-unchanged |
+| `eonet` (M9a) | `10,40 * * * *` (`:40`) | 24 | 24 | ETag skip-if-unchanged (~4–24 typical/day) |
+| `news` | `25,55 * * * *` | 48 | 48 | 48h rolling merge |
+| `wildfires` | `12,42 * * * *` | 48 | 48 | Regional rotation + ETag skip-if-unchanged |
+| `conflict` | `10,40 * * * *` (`:10`, `hour%6==0`) | 4 | 4 | ETag skip-if-unchanged |
+| `weather/point` (M9a) | On-demand HTTP | — | **0** | Edge cache (`caches.default`, 10 min) only |
+| **Total** | **5 existing cron triggers** | **604** | **604 max** | **~250–350 typical/day (< 1,000/day limit)** |
+
+### Build, Test, and Live Deployment Output
+- **Worker (`cd worker && npm run typecheck && npm test`):**
+  - `Test Files 7 passed (7)`, `Tests 33 passed (33)` (`earthquakes.test.ts` 5, `m2Layers.test.ts` 6, `news.test.ts` 8, `m9Sources.test.ts` 5, `flightsSpike.test.ts` 2, `manifest.contract.test.ts` 3, `m5Sources.test.ts` 4).
+- **Live Deployed Worker (`https://atlas-api.mizanmuhammad20.workers.dev`, Version `71bc5d5e-b06a-4e2f-9c39-caa5f9798a2b`):**
+  - `GET /v1/manifest`: `HTTP 200`, `cpuTimeMs: 8`, `wallTimeMs: 224` (7 layers including `eonet`)
+  - `GET /v1/layers/eonet`: `HTTP 200`, empty `FeatureCollection` pending `:40` cron tick
+  - `GET /v1/space-weather`: `HTTP 200`, `cpuTimeMs: 1`, `wallTimeMs: 207` (healthy default pending `:20`/`:50` cron tick)
+  - `GET /v1/tsunami`: `HTTP 200`, `cpuTimeMs: 0`, `wallTimeMs: 162` (healthy empty `messages: []` pending `*/15` cron tick)
+  - `GET /v1/weather/point?lat=35.68&lon=139.74&units=metric`: `HTTP 200`, `cpuTimeMs: 2`, `wallTimeMs: 840`, rounded to `35.7, 139.7`, `Cache-Control: public, max-age=600`
+  - `GET /v1/weather/point?lat=35.68&lon=139.74&units=imperial`: `HTTP 200`, `67.4 °F`, `6.2 mp/h`
+  - **Observability:** **0 `exceededCpu` errors**. Note: piggybacked cron ticks (`:20`, `:30`, `:40`) had not yet fired after deploy at the time of inspection.
+
+---
+
 ## M8 Map Filters, Event List, Event Share & Map Snapshot Sharing (2026-12-08)
 
 > **Status:** Implemented, Detekt-clean, unit-tested, and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**.

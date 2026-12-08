@@ -55,4 +55,22 @@ describe("GET /v1/manifest contract", () => {
     expect(typeof body.error).toBe("string");
     expect(typeof body.message).toBe("string");
   });
+
+  it("serves /v1/space-weather, /v1/tsunami, and validates /v1/weather/point", async () => {
+    const swRes = await worker.fetch(new Request("https://atlas-api.workers.dev/v1/space-weather"), {});
+    expect(swRes.status).toBe(200);
+    const sw = (await swRes.json()) as { scales: { g: unknown; s: unknown; r: unknown } };
+    expect(sw.scales).toHaveProperty("g");
+
+    const tsRes = await worker.fetch(new Request("https://atlas-api.workers.dev/v1/tsunami"), {});
+    expect(tsRes.status).toBe(200);
+    const ts = (await tsRes.json()) as { messages: unknown[] };
+    expect(Array.isArray(ts.messages)).toBe(true);
+
+    const badWeather = await worker.fetch(
+      new Request("https://atlas-api.workers.dev/v1/weather/point?lat=200&lon=0"),
+      {},
+    );
+    expect(badWeather.status).toBe(400);
+  });
 });
