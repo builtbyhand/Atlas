@@ -52,6 +52,7 @@ data class SpaceWeatherForecast(
 @Serializable
 data class SpaceWeatherStatus(
     val updatedAt: String = "",
+    val sourceTime: String? = null,
     val source: String = "NOAA SWPC",
     val currentKp: SpaceWeatherKp? = null,
     val scales: SpaceWeatherScales = SpaceWeatherScales(),
@@ -62,6 +63,7 @@ data class SpaceWeatherStatus(
 data class TsunamiMessageItem(
     val id: String = "",
     val type: String = "",
+    val level: String = "information",
     val region: String = "",
     val time: String = "",
     val center: String = "",
@@ -74,6 +76,7 @@ data class TsunamiMessageItem(
 data class TsunamiStatus(
     val updatedAt: String = "",
     val source: String = "NOAA Tsunami Warning Centers",
+    val informationalCount: Int = 0,
     val messages: List<TsunamiMessageItem> = emptyList(),
 )
 

@@ -387,11 +387,14 @@ components:
           type: string
     SpaceWeatherResponse:
       type: object
-      required: [updatedAt, source, currentKp, scales, forecast]
+      required: [updatedAt, sourceTime, source, currentKp, scales, forecast]
       properties:
         updatedAt:
           type: string
           format: date-time
+        sourceTime:
+          type: string
+          nullable: true
         source:
           type: string
         currentKp:
@@ -451,12 +454,15 @@ components:
                     nullable: true
     TsunamiMessage:
       type: object
-      required: [id, type, region, time, center, lat, lon, url]
+      required: [id, type, level, region, time, center, lat, lon, url]
       properties:
         id:
           type: string
         type:
           type: string
+        level:
+          type: string
+          enum: [warning, watch, advisory, information]
         region:
           type: string
         time:
@@ -475,13 +481,15 @@ components:
           nullable: true
     TsunamiResponse:
       type: object
-      required: [updatedAt, source, messages]
+      required: [updatedAt, source, informationalCount, messages]
       properties:
         updatedAt:
           type: string
           format: date-time
         source:
           type: string
+        informationalCount:
+          type: integer
         messages:
           type: array
           items:

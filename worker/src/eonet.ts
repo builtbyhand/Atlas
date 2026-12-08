@@ -4,7 +4,9 @@ import {
   MAX_FEATURES_PER_RESPONSE,
 } from "./earthquakes";
 
-export const EONET_EVENTS_URL = "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100";
+export const EONET_EVENTS_URL =
+  "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=200&category=" +
+  "drought,dustHaze,earthquakes,floods,landslides,manmade,seaLakeIce,severeStorms,snow,tempExtremes,volcanoes,waterColor";
 export const EONET_CAP = 100;
 
 interface EonetCategory {

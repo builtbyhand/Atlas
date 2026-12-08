@@ -4,10 +4,14 @@ export const TSUNAMI_FEEDS = [
 ] as const;
 
 export const TSUNAMI_MAX_MESSAGES = 20;
+export const TSUNAMI_ACTIONABLE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+export type TsunamiLevel = "warning" | "watch" | "advisory" | "information";
 
 export interface TsunamiMessage {
   id: string;
   type: string;
+  level: TsunamiLevel;
   region: string;
   time: string;
   center: string;
@@ -19,7 +23,16 @@ export interface TsunamiMessage {
 export interface TsunamiResponse {
   updatedAt: string;
   source: string;
+  informationalCount: number;
   messages: TsunamiMessage[];
+}
+
+export function classifyTsunamiLevel(type: string): TsunamiLevel {
+  const lower = type.toLowerCase();
+  if (lower.includes("warning")) return "warning";
+  if (lower.includes("watch")) return "watch";
+  if (lower.includes("advisory")) return "advisory";
+  return "information";
 }
 
 export interface StoredTsunamiRecord {
@@ -102,9 +115,11 @@ export function parseTsunamiAtom(xml: string, center: string): TsunamiMessage[] 
     const affectedRegion = extractSummaryField(summaryRaw, "Affected Region");
     const { lat, lon } = extractCoordinates(entry);
 
+    const type = category ?? feedTitle;
     messages.push({
       id,
-      type: category ?? feedTitle,
+      type,
+      level: classifyTsunamiLevel(type),
       region: affectedRegion ?? entryTitle ?? "Unknown region",
       time: updated,
       center,
@@ -119,22 +134,32 @@ export function parseTsunamiAtom(xml: string, center: string): TsunamiMessage[] 
 
 export function mergeTsunamiMessages(
   lists: TsunamiMessage[][],
-  nowIso: string = new Date().toISOString(),
+  now: Date = new Date(),
 ): TsunamiResponse {
+  const nowIso = now.toISOString();
+  const nowMs = now.getTime();
   const seen = new Set<string>();
-  const merged: TsunamiMessage[] = [];
+  const actionable: TsunamiMessage[] = [];
+  let informationalCount = 0;
+
   for (const list of lists) {
     for (const msg of list) {
-      if (!seen.has(msg.id)) {
-        seen.add(msg.id);
-        merged.push(msg);
+      if (seen.has(msg.id)) continue;
+      seen.add(msg.id);
+      const msgMs = Date.parse(msg.time);
+      const isRecent = Number.isFinite(msgMs) && nowMs - msgMs <= TSUNAMI_ACTIONABLE_MAX_AGE_MS;
+      if (msg.level === "information") {
+        informationalCount++;
+      } else if (isRecent) {
+        actionable.push(msg);
       }
     }
   }
-  merged.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+  actionable.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
   return {
     updatedAt: nowIso,
     source: "NOAA Tsunami Warning Centers",
-    messages: merged.slice(0, TSUNAMI_MAX_MESSAGES),
+    informationalCount,
+    messages: actionable.slice(0, TSUNAMI_MAX_MESSAGES),
   };
 }

@@ -353,22 +353,14 @@ export async function pollSpaceWeatherToKv(
     }
     const [scalesJson, kpJson] = await Promise.all([scalesRes.json(), kpRes.json()]);
     const nowIso = now.toISOString();
-    const normalized = normalizeSpaceWeather(scalesJson, kpJson, nowIso);
+    const normalized = normalizeSpaceWeather(scalesJson, kpJson, now);
     const etagPayload = JSON.stringify({
       currentKp: normalized.currentKp,
       scales: normalized.scales,
       forecast: normalized.forecast,
+      sourceTime: normalized.sourceTime,
     });
     const nextEtag = computeWeakEtag(etagPayload);
-    const rawExisting = await env.ATLAS_KV.get("space_weather");
-    if (rawExisting) {
-      try {
-        const parsed = JSON.parse(rawExisting) as Partial<StoredSpaceWeatherRecord>;
-        if (parsed.etag === nextEtag) return;
-      } catch {
-        // overwrite malformed KV entry
-      }
-    }
     const dataJson = JSON.stringify(normalized);
     const kvPayload =
       `{"etag":${JSON.stringify(nextEtag)},"updatedAt":${JSON.stringify(nowIso)},` +
@@ -382,6 +374,7 @@ export async function pollSpaceWeatherToKv(
 async function getStoredSpaceWeather(env: Env): Promise<SpaceWeatherResponse> {
   const empty: SpaceWeatherResponse = {
     updatedAt: new Date().toISOString(),
+    sourceTime: null,
     source: "NOAA SWPC",
     currentKp: null,
     scales: {
@@ -433,13 +426,17 @@ export async function pollTsunamiToKv(
     if (!anySuccess) return;
 
     const nowIso = now.toISOString();
-    const merged = mergeTsunamiMessages(allSucceededOrEmpty, nowIso);
-    const nextEtag = computeWeakEtag(JSON.stringify(merged.messages));
+    const merged = mergeTsunamiMessages(allSucceededOrEmpty, now);
+    const nextEtag = computeWeakEtag(
+      JSON.stringify({ messages: merged.messages, informationalCount: merged.informationalCount }),
+    );
     const rawExisting = await env.ATLAS_KV.get("tsunami");
     if (rawExisting) {
       try {
         const parsed = JSON.parse(rawExisting) as Partial<StoredTsunamiRecord>;
-        if (parsed.etag === nextEtag) return;
+        const prevCheckedMs = parsed.updatedAt ? Date.parse(parsed.updatedAt) : 0;
+        const recentlyChecked = Number.isFinite(prevCheckedMs) && now.getTime() - prevCheckedMs < 3_600_000;
+        if (parsed.etag === nextEtag && recentlyChecked) return;
       } catch {
         // overwrite malformed KV entry
       }
@@ -457,6 +454,7 @@ async function getStoredTsunami(env: Env): Promise<TsunamiResponse> {
   const empty: TsunamiResponse = {
     updatedAt: new Date().toISOString(),
     source: "NOAA Tsunami Warning Centers",
+    informationalCount: 0,
     messages: [],
   };
   if (!env.ATLAS_KV) return empty;

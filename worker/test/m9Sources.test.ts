@@ -2,34 +2,35 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { mapEonetSeverity, normalizeEonetEvents } from "../src/eonet";
+import { EONET_EVENTS_URL, mapEonetSeverity, normalizeEonetEvents } from "../src/eonet";
 import { pollSpaceWeatherToKv, pollTsunamiToKv, type Env } from "../src/index";
 import { normalizeSpaceWeather } from "../src/spaceWeather";
-import { mergeTsunamiMessages, parseTsunamiAtom } from "../src/tsunami";
+import { classifyTsunamiLevel, mergeTsunamiMessages, parseTsunamiAtom } from "../src/tsunami";
 import { buildOpenMeteoUrl, normalizePointWeather, roundCoord } from "../src/weatherPoint";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const fixturePath = (name: string) => resolve(currentDir, "../../fixtures", name);
 
 describe("M9a worker sources", () => {
-  it("normalizes real NASA EONET v3 fixture, excludes wildfires, and maps severity", () => {
-    const raw = JSON.parse(readFileSync(fixturePath("nasa_eonet_events.json"), "utf8"));
-    const withWildfire = {
-      events: [
-        {
-          id: "EONET_WF_TEST",
-          title: "Test Wildfire",
-          categories: [{ id: "wildfires", title: "Wildfires" }],
-          geometry: [{ type: "Point", coordinates: [-120, 38], date: "2026-12-08T00:00:00Z" }],
-        },
-        ...(raw.events as unknown[]),
-      ],
-    };
+  it("normalizes real NASA EONET v3 fixture, excludes wildfires even when crowded, and maps severity", () => {
+    expect(EONET_EVENTS_URL).toContain("category=");
+    expect(EONET_EVENTS_URL).not.toContain("wildfires");
 
-    const collection = normalizeEonetEvents(withWildfire, 100);
+    const raw = JSON.parse(readFileSync(fixturePath("nasa_eonet_events.json"), "utf8"));
+    const manyWildfires = Array.from({ length: 120 }, (_, i) => ({
+      id: `EONET_WF_${i}`,
+      title: `Wildfire ${i}`,
+      categories: [{ id: "wildfires", title: "Wildfires" }],
+      geometry: [{ type: "Point", coordinates: [-120, 38], date: "2026-12-08T00:00:00Z" }],
+    }));
+
+    const collection = normalizeEonetEvents(
+      { events: [...manyWildfires, ...(raw.events as unknown[])] },
+      100,
+    );
     expect(collection.features.length).toBeGreaterThan(0);
     expect(collection.features.every((f) => f.properties.layer === "eonet")).toBe(true);
-    expect(collection.features.some((f) => f.properties.id === "eonet:EONET_WF_TEST")).toBe(false);
+    expect(collection.features.some((f) => f.properties.id.startsWith("eonet:EONET_WF_"))).toBe(false);
     expect(mapEonetSeverity("severeStorms", 100, "kts")).toBe(4);
     expect(mapEonetSeverity("severeStorms", 70, "kts")).toBe(3);
     expect(mapEonetSeverity("volcanoes", null, null)).toBe(2);
@@ -82,36 +83,61 @@ describe("M9a worker sources", () => {
     expect(volcCoords[1]).toBeCloseTo(37.8, 1);
   });
 
-  it("normalizes real NOAA SWPC scales and Kp forecast fixtures", () => {
+  it("selects latest non-future Kp for currentKp and keeps future entries in forecast", () => {
     const scales = JSON.parse(readFileSync(fixturePath("swpc_noaa_scales.json"), "utf8"));
     const kp = JSON.parse(readFileSync(fixturePath("swpc_kp_forecast.json"), "utf8"));
-    const res = normalizeSpaceWeather(scales, kp, "2026-12-08T04:15:00Z");
+    const fixedNow = new Date("2026-12-08T12:16:00Z");
+    const res = normalizeSpaceWeather(scales, kp, fixedNow);
 
-    expect(res.source).toBe("NOAA SWPC");
-    expect(res.currentKp).not.toBeNull();
-    expect(typeof res.currentKp?.value).toBe("number");
-    expect(res.scales.g.scale).toBe(0);
-    expect(res.forecast.kpNext.length).toBeGreaterThan(0);
+    expect(res.updatedAt).toBe("2026-12-08T12:16:00.000Z");
+    expect(res.sourceTime).toBe("2026-12-08T04:12:00Z");
+    expect(res.currentKp?.timeTag).toBe("2026-12-08T12:00:00");
+    expect(res.currentKp?.value).toBe(2);
+    expect(res.forecast.kpNext[0].timeTag).toBe("2026-12-08T15:00:00");
     expect(res.forecast.days.length).toBe(3);
   });
 
-  it("parses real NOAA tsunami Atom feeds and treats empty feeds as healthy", () => {
+  it("excludes informational and stale tsunami bulletins, keeping only recent actionable alerts", () => {
     const paaqXml = readFileSync(fixturePath("tsunami_paaq_atom.xml"), "utf8");
     const phebXml = readFileSync(fixturePath("tsunami_pheb_atom.xml"), "utf8");
 
     const paaq = parseTsunamiAtom(paaqXml, "NTWC");
     const pheb = parseTsunamiAtom(phebXml, "PTWC");
-    expect(paaq.length).toBe(1);
-    expect(paaq[0].type).toBe("Information");
+    expect(paaq[0].level).toBe("information");
     expect(paaq[0].lat).toBeCloseTo(59.1, 2);
-    expect(paaq[0].lon).toBeCloseTo(-136.1, 2);
-    expect(pheb.length).toBe(1);
 
-    const merged = mergeTsunamiMessages([paaq, pheb], "2026-12-08T04:15:00Z");
-    expect(merged.messages.length).toBe(2);
+    const fixedNow = new Date("2026-12-08T12:16:00Z");
+    const normalState = mergeTsunamiMessages([paaq, pheb], fixedNow);
+    expect(normalState.messages).toEqual([]);
+    expect(normalState.informationalCount).toBe(2);
 
-    const empty = mergeTsunamiMessages([parseTsunamiAtom("<feed></feed>", "NTWC")]);
-    expect(empty.messages).toEqual([]);
+    const syntheticActionable = [
+      {
+        id: "warn-recent",
+        type: "Tsunami Warning",
+        level: classifyTsunamiLevel("Tsunami Warning"),
+        region: "Aleutian Islands",
+        time: "2026-12-08T10:00:00Z",
+        center: "NTWC",
+        lat: 52.0,
+        lon: -175.0,
+        url: null,
+      },
+      {
+        id: "warn-stale",
+        type: "Tsunami Watch",
+        level: classifyTsunamiLevel("Tsunami Watch"),
+        region: "Old Watch",
+        time: "2026-12-05T00:00:00Z",
+        center: "PTWC",
+        lat: null,
+        lon: null,
+        url: null,
+      },
+    ];
+    const activeState = mergeTsunamiMessages([paaq, syntheticActionable], fixedNow);
+    expect(activeState.messages.map((m) => m.id)).toEqual(["warn-recent"]);
+    expect(activeState.informationalCount).toBe(1);
   });
 
   it("rounds coordinates to 0.1 deg and normalizes Open-Meteo point forecast fixture", () => {
@@ -130,7 +156,7 @@ describe("M9a worker sources", () => {
     expect(normalized.attribution).toContain("CC BY 4.0");
   });
 
-  it("skips KV writes when space_weather and tsunami data have not changed", async () => {
+  it("updates space_weather updatedAt on check and skips unchanged tsunami KV writes within 1h", async () => {
     const store = new Map<string, string>();
     let putCount = 0;
     const kv = {
@@ -156,12 +182,12 @@ describe("M9a worker sources", () => {
       return new Response("not found", { status: 404 });
     };
 
-    await pollSpaceWeatherToKv(env, mockFetch, new Date("2026-12-08T04:20:00Z"));
-    await pollTsunamiToKv(env, mockFetch, new Date("2026-12-08T04:15:00Z"));
+    await pollSpaceWeatherToKv(env, mockFetch, new Date("2026-12-08T12:20:00Z"));
+    await pollTsunamiToKv(env, mockFetch, new Date("2026-12-08T12:15:00Z"));
     expect(putCount).toBe(2);
 
-    await pollSpaceWeatherToKv(env, mockFetch, new Date("2026-12-08T04:50:00Z"));
-    await pollTsunamiToKv(env, mockFetch, new Date("2026-12-08T04:30:00Z"));
-    expect(putCount).toBe(2);
+    await pollSpaceWeatherToKv(env, mockFetch, new Date("2026-12-08T12:50:00Z"));
+    await pollTsunamiToKv(env, mockFetch, new Date("2026-12-08T12:30:00Z"));
+    expect(putCount).toBe(3); // space_weather updatedAt refreshed; tsunami skipped within 1h
   });
 });

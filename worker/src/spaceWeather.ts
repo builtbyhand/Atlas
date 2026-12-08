@@ -23,6 +23,7 @@ export interface SpaceWeatherDayForecast {
 
 export interface SpaceWeatherResponse {
   updatedAt: string;
+  sourceTime: string | null;
   source: string;
   currentKp: {
     value: number;
@@ -81,30 +82,46 @@ function parseScaleEntry(block: RawScaleBlock | undefined): SpaceWeatherScaleEnt
   return { scale, text };
 }
 
+function parseSwpcUtcMs(timeTag: string): number {
+  const iso = timeTag.endsWith("Z") ? timeTag : `${timeTag}Z`;
+  return Date.parse(iso);
+}
+
 export function normalizeSpaceWeather(
   scalesRaw: unknown,
   kpForecastRaw: unknown,
-  nowIso: string = new Date().toISOString(),
+  now: Date = new Date(),
 ): SpaceWeatherResponse {
+  const nowIso = now.toISOString();
+  const nowMs = now.getTime();
   const scalesObj = (scalesRaw && typeof scalesRaw === "object" ? scalesRaw : {}) as Record<
     string,
     RawNoaaScaleDay | undefined
   >;
   const currentDay = scalesObj["0"];
+  const sourceTime =
+    typeof currentDay?.DateStamp === "string" && typeof currentDay?.TimeStamp === "string"
+      ? `${currentDay.DateStamp}T${currentDay.TimeStamp}Z`
+      : null;
 
   const kpRows = Array.isArray(kpForecastRaw) ? (kpForecastRaw as RawKpForecastRow[]) : [];
   let currentKp: SpaceWeatherResponse["currentKp"] = null;
+  let currentKpMs = Number.NEGATIVE_INFINITY;
   const kpNext: SpaceWeatherKpForecastItem[] = [];
 
   for (const row of kpRows) {
     const timeTag = typeof row.time_tag === "string" ? row.time_tag : "";
     const kp = typeof row.kp === "number" && Number.isFinite(row.kp) ? row.kp : Number(row.kp);
     const status = typeof row.observed === "string" ? row.observed : "";
-    if (!timeTag || !Number.isFinite(kp)) continue;
+    const rowMs = parseSwpcUtcMs(timeTag);
+    if (!timeTag || !Number.isFinite(kp) || !Number.isFinite(rowMs)) continue;
 
-    if (status === "observed" || status === "estimated") {
-      currentKp = { value: kp, timeTag, status };
-    } else if (status === "predicted" && kpNext.length < 4) {
+    if ((status === "observed" || status === "estimated") && rowMs <= nowMs) {
+      if (rowMs >= currentKpMs) {
+        currentKpMs = rowMs;
+        currentKp = { value: kp, timeTag, status };
+      }
+    } else if (rowMs > nowMs && kpNext.length < 4) {
       kpNext.push({ timeTag, kp });
     }
   }
@@ -125,6 +142,7 @@ export function normalizeSpaceWeather(
 
   return {
     updatedAt: nowIso,
+    sourceTime,
     source: "NOAA SWPC",
     currentKp,
     scales: {

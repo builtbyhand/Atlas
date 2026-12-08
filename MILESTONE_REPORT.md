@@ -1,5 +1,29 @@
 # Milestone Report
 
+## M9a Data Fixes & M9b Verification (2026-12-08)
+
+> **Status:** Worker M9a data fixes deployed (`e92ced23-1c4d-4862-8d95-92ad97b791a7`), Worker tests passing (`7` files, `34` tests), Android Detekt/unit-tested/assembled (`45` tests, `0` failures); Android UI remains **unverified at runtime**. M6b (Flights) was not started.
+
+### What Was Fixed & Verified
+- **EONET (`worker/src/eonet.ts`, `worker/test/m9Sources.test.ts`):**
+  - Updated `EONET_EVENTS_URL` to query non-wildfire categories explicitly (`category=drought,dustHaze,earthquakes,floods,landslides,manmade,seaLakeIce,severeStorms,snow,tempExtremes,volcanoes,waterColor&limit=200`) verified against `eonet.gsfc.nasa.gov/api/v3/categories`, preventing 96+ wildfires from consuming the API page before filtering (live API check returned 68 non-wildfire events).
+  - Kept `wildfires` exclusion, severity-first then recency sort, `MultiPolygon` centroid support, and `100`-feature cap; added test with 120 wildfires + real fixture events.
+- **Space Weather (`worker/src/spaceWeather.ts`, `worker/src/index.ts`, `openapi.yaml`, `M9Models.kt`):**
+  - Filtered `currentKp` to `observed` or `estimated` entries whose `time_tag` is `<= now` (keeping future slots in `forecast.kpNext`) so future estimated bins (e.g. `21:00Z` at `12:16Z`) are never shown as current.
+  - Added `sourceTime` (`DateStamp + TimeStamp` from SWPC `noaa-scales.json`) and updated `pollSpaceWeatherToKv` so `updatedAt` always reflects the last successful Worker check (`48` writes/day max, within the `1,000/day` KV limit). Added fixed-clock unit test with real SWPC fixtures.
+- **Tsunami (`worker/src/tsunami.ts`, `worker/src/index.ts`, `openapi.yaml`, `M9Models.kt`):**
+  - Classified messages by `level` (`warning`, `watch`, `advisory`, `information`) and applied a `48h` recency cutoff for actionable `messages`, moving `Information` bulletins (such as Nov 30 / Dec 4 statements) into `informationalCount` so `messages: []` is the normal healthy state. Added unit tests.
+- **`layer:conflict` Verification:**
+  - Confirmed `UCDP_ACCESS_TOKEN` is set in Cloudflare Worker secrets (`npx wrangler secret list`) and live `GET /v1/layers/conflict` serves **100 real UCDP events** (`"source":"UCDP"`, `"isSample":false`, `updatedAt: 2026-12-08T06:10:18.461Z`).
+- **Live Deploy & Pending Cron Ticks (`e92ced23-1c4d-4862-8d95-92ad97b791a7`, deployed `12:22:16Z`):**
+  - Next scheduled UTC ticks (`12:30Z` `*/15`, `12:40Z` `10,40`, `12:50Z` `5,20,35,50`) will refresh KV for `tsunami`, `eonet`, and `space_weather`.
+
+### Build & Test Output
+- **Worker (`cd worker && npm run typecheck && npm test`):** `Test Files 7 passed (7)`, `Tests 34 passed (34)`.
+- **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`):** `BUILD SUCCESSFUL in 3m 39s`; `tests=45, failures=0, errors=0, skipped=0`.
+
+---
+
 ## M9b: Android — EONET Layer, Space Weather & Tsunami Cards, Point Weather Long-Press (2026-12-08)
 
 > **Status:** Implemented, Detekt-clean, unit-tested, and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**. M6b (Flights) was not started.
