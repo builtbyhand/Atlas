@@ -44,6 +44,7 @@ data class MapPanelActions(
     val onSetWildfireWindow: (MapTimeWindow) -> Unit = {},
     val onSetDisasterWindow: (MapTimeWindow) -> Unit = {},
     val onSetEonetWindow: (MapTimeWindow) -> Unit = {},
+    val onSetConflictWindow: (MapTimeWindow) -> Unit = {},
     val onResetFilters: () -> Unit = {},
     val onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
     val onRetryPointWeather: () -> Unit = {},

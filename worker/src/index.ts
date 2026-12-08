@@ -1,4 +1,8 @@
-import { normalizeUcdpEvents, UCDP_GED_URL } from "./conflict";
+import {
+  buildUcdpCandidateUrl,
+  normalizeUcdpEvents,
+  type UcdpApiResponse,
+} from "./conflict";
 import { normalizeGdacsRss } from "./disasters";
 import {
   type AtlasFeatureCollection,
@@ -469,7 +473,43 @@ async function getStoredTsunami(env: Env): Promise<TsunamiResponse> {
   return empty;
 }
 
-export async function pollConflictToKv(env: Env, fetcher: typeof fetch = fetch): Promise<void> {
+async function fetchLatestUcdpPage(
+  token: string,
+  fetcher: typeof fetch,
+  startDate?: string,
+): Promise<UcdpApiResponse | null> {
+  const headers = {
+    "user-agent": USER_AGENT,
+    accept: "application/json",
+    "x-ucdp-access-token": token,
+  };
+  const firstRes = await fetcher(buildUcdpCandidateUrl(startDate), {
+    headers,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!firstRes.ok) {
+    console.error(`[cron:conflict] upstream HTTP ${firstRes.status} ${firstRes.statusText}`);
+    return null;
+  }
+  const firstJson = (await firstRes.json()) as UcdpApiResponse;
+  const totalPages = typeof firstJson.TotalPages === "number" ? firstJson.TotalPages : 1;
+  if (totalPages > 1) {
+    const lastRes = await fetcher(buildUcdpCandidateUrl(startDate, totalPages - 1), {
+      headers,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (lastRes.ok) {
+      return (await lastRes.json()) as UcdpApiResponse;
+    }
+  }
+  return firstJson;
+}
+
+export async function pollConflictToKv(
+  env: Env,
+  fetcher: typeof fetch = fetch,
+  now: Date = new Date(),
+): Promise<void> {
   if (!env.ATLAS_KV) {
     console.warn("[cron:conflict] ATLAS_KV binding missing; skipping KV write");
     return;
@@ -486,18 +526,14 @@ export async function pollConflictToKv(env: Env, fetcher: typeof fetch = fetch):
     };
   } else {
     try {
-      const response = await fetcher(UCDP_GED_URL, {
-        headers: {
-          "user-agent": USER_AGENT,
-          accept: "application/json",
-          "x-ucdp-access-token": token,
-        },
-      });
-      if (!response.ok) {
-        console.error(`[cron:conflict] upstream HTTP ${response.status} ${response.statusText}`);
-        return;
+      const startDate = new Date(now.getTime() - 90 * 86_400_000).toISOString().slice(0, 10);
+      let payload = await fetchLatestUcdpPage(token, fetcher, startDate);
+      if (payload && (!Array.isArray(payload.Result) || payload.Result.length === 0)) {
+        // If monthly candidate release lags > 90 days, fall back to its latest page without StartDate.
+        payload = await fetchLatestUcdpPage(token, fetcher);
       }
-      collection = normalizeUcdpEvents(await response.json(), false);
+      if (!payload) return;
+      collection = normalizeUcdpEvents(payload);
     } catch (error) {
       console.error("[cron:conflict] poll failed", error);
       return;

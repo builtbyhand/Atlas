@@ -414,6 +414,10 @@ class MapViewModelTest {
             state.value = state.value.copy(eonetTimeWindow = window)
         }
 
+        override suspend fun setConflictTimeWindow(window: MapTimeWindow) {
+            state.value = state.value.copy(conflictTimeWindow = window)
+        }
+
         override suspend fun resetFilters() {
             state.value = MapFilterPreferences()
         }

@@ -280,6 +280,8 @@ class MapViewModel @Inject constructor(
                     filterRepository.setDisasterTimeWindow(action.window)
                 is MapFilterAction.SetEonetWindow ->
                     filterRepository.setEonetTimeWindow(action.window)
+                is MapFilterAction.SetConflictWindow ->
+                    filterRepository.setConflictTimeWindow(action.window)
                 MapFilterAction.Reset -> filterRepository.resetFilters()
             }
         }

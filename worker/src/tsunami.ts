@@ -6,7 +6,7 @@ export const TSUNAMI_FEEDS = [
 export const TSUNAMI_MAX_MESSAGES = 20;
 export const TSUNAMI_ACTIONABLE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
-export type TsunamiLevel = "warning" | "watch" | "advisory" | "information";
+export type TsunamiLevel = "warning" | "watch" | "advisory" | "threat" | "information";
 
 export interface TsunamiMessage {
   id: string;
@@ -32,6 +32,7 @@ export function classifyTsunamiLevel(type: string): TsunamiLevel {
   if (lower.includes("warning")) return "warning";
   if (lower.includes("watch")) return "watch";
   if (lower.includes("advisory")) return "advisory";
+  if (lower.includes("threat")) return "threat";
   return "information";
 }
 

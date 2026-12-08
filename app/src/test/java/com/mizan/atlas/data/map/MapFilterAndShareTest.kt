@@ -55,23 +55,26 @@ class MapFilterAndShareTest {
     }
 
     @Test
-    fun filtersWildfiresAndDisastersIndependentlyByWindow() {
+    fun filtersWildfiresDisastersAndConflictIndependentlyByWindow() {
         val recentFire = feature(id = "fire-1", layer = "wildfires", ageMs = 1_800_000L)
         val oldFire = feature(id = "fire-2", layer = "wildfires", ageMs = 200_000_000L)
         val recentDisaster = feature(id = "dis-1", layer = "disasters", ageMs = 40_000_000L)
         val oldDisaster = feature(id = "dis-2", layer = "disasters", ageMs = 900_000_000L)
+        val recentConflict = feature(id = "ucdp-1", layer = "conflict", ageMs = 3_000_000L)
+        val oldConflict = feature(id = "ucdp-2", layer = "conflict", ageMs = 900_000_000L)
         val alert = feature(id = "wx-1", layer = "weather_alerts", ageMs = 900_000_000L)
         val prefs = MapFilterPreferences(
             wildfireTimeWindow = MapTimeWindow.LAST_DAY,
             disasterTimeWindow = MapTimeWindow.LAST_WEEK,
+            conflictTimeWindow = MapTimeWindow.LAST_HOUR,
         )
 
         val result = filterMapFeatures(
-            listOf(recentFire, oldFire, recentDisaster, oldDisaster, alert),
+            listOf(recentFire, oldFire, recentDisaster, oldDisaster, recentConflict, oldConflict, alert),
             prefs,
             now,
         )
-        assertEquals(listOf("fire-1", "dis-1", "wx-1"), result.map { it.id })
+        assertEquals(listOf("fire-1", "dis-1", "ucdp-1", "wx-1"), result.map { it.id })
     }
 
     @Test

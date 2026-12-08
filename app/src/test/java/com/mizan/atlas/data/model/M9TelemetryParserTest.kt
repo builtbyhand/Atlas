@@ -43,6 +43,45 @@ class M9TelemetryParserTest {
     }
 
     @Test
+    fun parsesConflictGeoJsonWithSourceHeadlineInPlace() {
+        val raw = """
+            {
+              "type": "FeatureCollection",
+              "maxFeatures": 5000,
+              "truncated": false,
+              "features": [
+                {
+                  "type": "Feature",
+                  "geometry": { "type": "Point", "coordinates": [49.605, 14.76] },
+                  "properties": {
+                    "id": "ucdp:101",
+                    "layer": "conflict",
+                    "title": "Armed conflict event, Yemen: 2 deaths",
+                    "severity": 2,
+                    "time": "2026-10-05T00:00:00Z",
+                    "source": "UCDP",
+                    "url": "https://ucdp.uu.se/",
+                    "meta": {
+                      "country": "Yemen",
+                      "violenceType": "Armed conflict event",
+                      "fatalitiesBest": 2,
+                      "sourceHeadline": "Detailed conflict report headline",
+                      "datasetVersion": "26.0.10"
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val features = AtlasGeoJsonParser.parseAtlasFeatureCollection(raw)
+        assertEquals(1, features.size)
+        assertEquals("conflict", features[0].layer)
+        assertEquals("Armed conflict event, Yemen: 2 deaths", features[0].title)
+        assertEquals("Detailed conflict report headline", features[0].place)
+    }
+
+    @Test
     fun parsesSpaceWeatherAndTsunamiPayloads() {
         val swJson = """
             {

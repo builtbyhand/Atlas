@@ -37,7 +37,11 @@
     <string name="map_filters_fire_window">Wildfires window</string>
     <string name="map_filters_disaster_window">Disasters window</string>
     <string name="map_filters_eonet_window">Natural events window</string>
+    <string name="map_filters_conflict_window">Conflict window</string>
     <string name="detail_category">Category</string>
+    <string name="detail_source_headline">Headline</string>
+    <string name="detail_cadence">Cadence</string>
+    <string name="map_conflict_monthly_note">Monthly dataset (UCDP GED Candidate 26.0.10, not live)</string>
     <string name="map_window_1h">1h</string>
     <string name="map_window_24h">24h</string>
     <string name="map_window_7d">7d</string>
@@ -150,7 +154,7 @@
     <string name="about_source_gdacs">GDACS (global disaster alerts)</string>
     <string name="about_source_nws">NOAA / National Weather Service (US weather alerts)</string>
     <string name="about_source_ioda">IODA / Georgia Tech Internet Intelligence Lab (internet outages)</string>
-    <string name="about_source_ucdp">UCDP / Uppsala University (conflict events, awaiting access)</string>
+    <string name="about_source_ucdp">UCDP / Uppsala University (monthly GED Candidate conflict events)</string>
     <string name="about_source_gdelt">GDELT DOC 2.0 &amp; RSS publishers (BBC, Al Jazeera, NPR)</string>
     <string name="about_source_frankfurter">ECB / Frankfurter (delayed FX reference rates)</string>
     <string name="about_source_fred">FRED / Federal Reserve Bank of St. Louis (delayed macro, commodities &amp; indices)</string>

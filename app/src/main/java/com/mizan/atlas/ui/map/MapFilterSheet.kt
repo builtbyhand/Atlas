@@ -40,6 +40,7 @@ internal fun MapCompactFilterSheet(
     onSetFireWindow: (MapTimeWindow) -> Unit,
     onSetDisasterWindow: (MapTimeWindow) -> Unit,
     onSetEonetWindow: (MapTimeWindow) -> Unit = {},
+    onSetConflictWindow: (MapTimeWindow) -> Unit = {},
     onReset: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -56,6 +57,7 @@ internal fun MapCompactFilterSheet(
             onSetFireWindow = onSetFireWindow,
             onSetDisasterWindow = onSetDisasterWindow,
             onSetEonetWindow = onSetEonetWindow,
+            onSetConflictWindow = onSetConflictWindow,
             onReset = onReset,
             onClose = onClose,
         )
@@ -70,6 +72,7 @@ internal fun FilterSheetContent(
     onSetFireWindow: (MapTimeWindow) -> Unit,
     onSetDisasterWindow: (MapTimeWindow) -> Unit,
     onSetEonetWindow: (MapTimeWindow) -> Unit = {},
+    onSetConflictWindow: (MapTimeWindow) -> Unit = {},
     onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -129,6 +132,11 @@ internal fun FilterSheetContent(
             label = stringResource(R.string.map_filters_eonet_window),
             selected = prefs.eonetTimeWindow,
             onSelect = onSetEonetWindow,
+        )
+        TimeWindowSelector(
+            label = stringResource(R.string.map_filters_conflict_window),
+            selected = prefs.conflictTimeWindow,
+            onSelect = onSetConflictWindow,
         )
     }
 }

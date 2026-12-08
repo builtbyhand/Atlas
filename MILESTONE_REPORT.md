@@ -1,5 +1,27 @@
 # Milestone Report
 
+## M9 Conflict (UCDP GED Candidate 26.0.10) & Tsunami "Threat" Fixes (2026-12-08)
+
+> **Status:** Worker deployed (`0c393985-a8b6-4ce6-8bca-6e2c9820abc3`), Worker tests passing (`7` files, `35` tests), Android Detekt/unit-tested/assembled (`46` tests, `0` failures); Android UI remains **unverified at runtime**. M6b (Flights) was not started.
+
+### What Was Fixed & Verified
+- **Conflict Layer (`worker/src/conflict.ts`, `worker/src/index.ts`, `MapFilterModels.kt`, `MapFilterRepository.kt`, `MapFilterSheet.kt`, `AtlasModels.kt`, `MapScreen.kt`):**
+  - Switched UCDP endpoint from historical `gedevents/26.1` page 1 (2002 events) to the monthly **UCDP GED Candidate (`26.0.10`)** endpoint (`buildUcdpCandidateUrl`), requesting a 90-day `StartDate` window and fetching the last page (`TotalPages - 1`, falling back to unfiltered last page if the monthly release lags > 90 days), sorted newest-first and capped at `100`.
+  - Built short readable titles (`"${violenceType}, ${country}: ${best} deaths"`, e.g. `"Armed conflict event, Yemen: 2 deaths"`), moved `source_headline` into `meta.sourceHeadline` (shown only in `FeatureDetailContent`), documented fatality severity mapping (`0`/unknown -> `1`, `1..9` -> `2`, `10..49` -> `3`, `50+` -> `4`), and removed unused `UCDP_SAMPLE_FALLBACK`.
+  - Added `conflictTimeWindow` to Android DataStore map filters and surfaced the monthly cadence note (`"Monthly dataset (UCDP GED Candidate 26.0.10, not live)"`) in `FeatureDetailContent` and Settings About.
+- **Tsunami `"Threat"` Classification (`worker/src/tsunami.ts`, `openapi.yaml`, `worker/test/m9Sources.test.ts`):**
+  - Added `"threat"` to `TsunamiLevel` and `classifyTsunamiLevel` alongside `"warning"`, `"watch"`, and `"advisory"`, with unit test coverage.
+- **Live Verification (`0c393985-a8b6-4ce6-8bca-6e2c9820abc3`, checked at `12:33Z`):**
+  - `*/15 * * * *` (`12:30:27Z`): `cpuTimeMs: 22`, `wallTimeMs: 2644`, **0 `exceededCpu`**.
+  - `GET /v1/tsunami`: `{"updatedAt":"2026-12-08T12:30:24.000Z","source":"NOAA Tsunami Warning Centers","informationalCount":2,"messages":[]}`.
+  - `eonet` (`12:40Z`), `space_weather` (`12:50Z`), and `conflict` (`18:10Z`) had not yet reached their next scheduled UTC ticks at `12:33Z`.
+
+### Build & Test Output
+- **Worker (`cd worker && npm run typecheck && npm test`):** `Test Files 7 passed (7)`, `Tests 35 passed (35)`.
+- **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`):** `BUILD SUCCESSFUL in 2m 53s`; `tests=46, failures=0, errors=0, skipped=0` (including `M9TelemetryParserTest`: `4`, `MapFilterAndShareTest`: `4`).
+
+---
+
 ## M9a Data Fixes & M9b Verification (2026-12-08)
 
 > **Status:** Worker M9a data fixes deployed (`e92ced23-1c4d-4862-8d95-92ad97b791a7`), Worker tests passing (`7` files, `34` tests), Android Detekt/unit-tested/assembled (`45` tests, `0` failures); Android UI remains **unverified at runtime**. M6b (Flights) was not started.

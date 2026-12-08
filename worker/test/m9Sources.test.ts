@@ -2,6 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import {
+  buildUcdpCandidateUrl,
+  formatUcdpTitle,
+  mapFatalitiesToSeverity,
+  normalizeUcdpEvents,
+} from "../src/conflict";
 import { EONET_EVENTS_URL, mapEonetSeverity, normalizeEonetEvents } from "../src/eonet";
 import { pollSpaceWeatherToKv, pollTsunamiToKv, type Env } from "../src/index";
 import { normalizeSpaceWeather } from "../src/spaceWeather";
@@ -134,10 +140,64 @@ describe("M9a worker sources", () => {
         lon: null,
         url: null,
       },
+      {
+        id: "threat-recent",
+        type: "Tsunami Threat Message",
+        level: classifyTsunamiLevel("Tsunami Threat Message"),
+        region: "Solomon Islands",
+        time: "2026-12-08T11:00:00Z",
+        center: "PTWC",
+        lat: -9.5,
+        lon: 160.2,
+        url: null,
+      },
     ];
+    expect(classifyTsunamiLevel("Tsunami Threat Message")).toBe("threat");
     const activeState = mergeTsunamiMessages([paaq, syntheticActionable], fixedNow);
-    expect(activeState.messages.map((m) => m.id)).toEqual(["warn-recent"]);
+    expect(activeState.messages.map((m) => m.id)).toEqual(["threat-recent", "warn-recent"]);
     expect(activeState.informationalCount).toBe(1);
+  });
+
+  it("normalizes UCDP GED Candidate events with readable titles, severity, and sourceHeadline in meta", () => {
+    expect(buildUcdpCandidateUrl("2026-09-09", 2)).toContain("gedevents/26.0.10");
+    expect(buildUcdpCandidateUrl("2026-09-09", 2)).toContain("StartDate=2026-09-09");
+    expect(mapFatalitiesToSeverity(0)).toBe(1);
+    expect(mapFatalitiesToSeverity(2)).toBe(2);
+    expect(mapFatalitiesToSeverity(15)).toBe(3);
+    expect(mapFatalitiesToSeverity(50)).toBe(4);
+    expect(formatUcdpTitle(1, "Yemen", 2)).toBe("Armed conflict event, Yemen: 2 deaths");
+
+    const normalized = normalizeUcdpEvents({
+      Result: [
+        {
+          id: 101,
+          latitude: 14.76,
+          longitude: 49.61,
+          date_end: "2026-10-05",
+          country: "Yemen",
+          type_of_violence: 1,
+          best: 2,
+          source_headline: "Very long news headline from source report",
+        },
+        {
+          id: 102,
+          latitude: 15.55,
+          longitude: 32.53,
+          date_end: "2026-10-20",
+          country: "Sudan",
+          type_of_violence: 2,
+          best: 14,
+          source_headline: "Clashes reported in Khartoum",
+        },
+      ],
+    });
+    expect(normalized.features.map((f) => f.properties.id)).toEqual(["ucdp:102", "ucdp:101"]);
+    expect(normalized.features[0].properties.title).toBe("Non-state conflict, Sudan: 14 deaths");
+    expect(normalized.features[0].properties.severity).toBe(3);
+    expect(normalized.features[1].properties.title).toBe("Armed conflict event, Yemen: 2 deaths");
+    expect(normalized.features[1].properties.meta.sourceHeadline).toBe(
+      "Very long news headline from source report",
+    );
   });
 
   it("rounds coordinates to 0.1 deg and normalizes Open-Meteo point forecast fixture", () => {

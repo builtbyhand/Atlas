@@ -462,7 +462,7 @@ components:
           type: string
         level:
           type: string
-          enum: [warning, watch, advisory, information]
+          enum: [warning, watch, advisory, threat, information]
         region:
           type: string
         time:

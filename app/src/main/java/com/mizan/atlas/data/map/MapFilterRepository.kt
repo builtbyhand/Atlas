@@ -21,6 +21,7 @@ interface MapFilterRepository {
     suspend fun setWildfireTimeWindow(window: MapTimeWindow)
     suspend fun setDisasterTimeWindow(window: MapTimeWindow)
     suspend fun setEonetTimeWindow(window: MapTimeWindow)
+    suspend fun setConflictTimeWindow(window: MapTimeWindow)
     suspend fun resetFilters()
 }
 
@@ -36,6 +37,7 @@ class DataStoreMapFilterRepository @Inject constructor(
             wildfireTimeWindow = MapTimeWindow.fromCode(prefs[KEY_FIRE_WINDOW]),
             disasterTimeWindow = MapTimeWindow.fromCode(prefs[KEY_DISASTER_WINDOW]),
             eonetTimeWindow = MapTimeWindow.fromCode(prefs[KEY_EONET_WINDOW]),
+            conflictTimeWindow = MapTimeWindow.fromCode(prefs[KEY_CONFLICT_WINDOW]),
         )
     }
 
@@ -59,6 +61,10 @@ class DataStoreMapFilterRepository @Inject constructor(
         context.mapFilterDataStore.edit { it[KEY_EONET_WINDOW] = window.code }
     }
 
+    override suspend fun setConflictTimeWindow(window: MapTimeWindow) {
+        context.mapFilterDataStore.edit { it[KEY_CONFLICT_WINDOW] = window.code }
+    }
+
     override suspend fun resetFilters() {
         context.mapFilterDataStore.edit { it.clear() }
     }
@@ -69,5 +75,6 @@ class DataStoreMapFilterRepository @Inject constructor(
         val KEY_FIRE_WINDOW = stringPreferencesKey("wildfire_time_window")
         val KEY_DISASTER_WINDOW = stringPreferencesKey("disaster_time_window")
         val KEY_EONET_WINDOW = stringPreferencesKey("eonet_time_window")
+        val KEY_CONFLICT_WINDOW = stringPreferencesKey("conflict_time_window")
     }
 }

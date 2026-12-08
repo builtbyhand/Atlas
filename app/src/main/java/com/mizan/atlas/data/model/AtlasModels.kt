@@ -110,7 +110,8 @@ object AtlasGeoJsonParser {
                 depthKm = depth,
                 magnitude = mag,
                 place = meta?.get("place")?.jsonPrimitiveOrNull()?.content
-                    ?: meta?.get("categoryTitle")?.jsonPrimitiveOrNull()?.content,
+                    ?: meta?.get("categoryTitle")?.jsonPrimitiveOrNull()?.content
+                    ?: meta?.get("sourceHeadline")?.jsonPrimitiveOrNull()?.content,
                 tsunami = meta?.get("tsunami")?.jsonPrimitiveOrNull()?.booleanOrNull ?: false,
             )
         }

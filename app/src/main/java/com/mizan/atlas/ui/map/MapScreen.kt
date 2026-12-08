@@ -127,6 +127,7 @@ fun MapScreen(
             onSetWildfireWindow = { viewModel.applyFilterAction(MapFilterAction.SetWildfireWindow(it)) },
             onSetDisasterWindow = { viewModel.applyFilterAction(MapFilterAction.SetDisasterWindow(it)) },
             onSetEonetWindow = { viewModel.applyFilterAction(MapFilterAction.SetEonetWindow(it)) },
+            onSetConflictWindow = { viewModel.applyFilterAction(MapFilterAction.SetConflictWindow(it)) },
             onResetFilters = { viewModel.applyFilterAction(MapFilterAction.Reset) },
             onMapLongClick = { lat, lon ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -404,6 +405,7 @@ private fun MapBottomTabletopPane(
                 onSetFireWindow = panelActions.onSetWildfireWindow,
                 onSetDisasterWindow = panelActions.onSetDisasterWindow,
                 onSetEonetWindow = panelActions.onSetEonetWindow,
+                onSetConflictWindow = panelActions.onSetConflictWindow,
                 onReset = panelActions.onResetFilters,
                 onClose = panelActions.onCloseFilterSheet,
                 modifier = Modifier.safeDrawingPadding(),
@@ -474,6 +476,7 @@ private fun MapCompactSheets(
             onSetFireWindow = panelActions.onSetWildfireWindow,
             onSetDisasterWindow = panelActions.onSetDisasterWindow,
             onSetEonetWindow = panelActions.onSetEonetWindow,
+            onSetConflictWindow = panelActions.onSetConflictWindow,
             onReset = panelActions.onResetFilters,
             onClose = panelActions.onCloseFilterSheet,
         )
@@ -598,6 +601,7 @@ private fun MapSidePane(
                 onSetFireWindow = panelActions.onSetWildfireWindow,
                 onSetDisasterWindow = panelActions.onSetDisasterWindow,
                 onSetEonetWindow = panelActions.onSetEonetWindow,
+                onSetConflictWindow = panelActions.onSetConflictWindow,
                 onReset = panelActions.onResetFilters,
                 onClose = panelActions.onCloseFilterSheet,
                 modifier = Modifier.safeDrawingPadding(),
@@ -887,6 +891,18 @@ fun FeatureDetailContent(
         DetailRow(label = stringResource(R.string.detail_layer), value = feature.layer)
         if (feature.layer == MapLayer.EONET.id && !feature.place.isNullOrBlank()) {
             DetailRow(label = stringResource(R.string.detail_category), value = feature.place)
+        }
+        if (feature.layer == MapLayer.CONFLICT.id) {
+            DetailRow(
+                label = stringResource(R.string.detail_cadence),
+                value = stringResource(R.string.map_conflict_monthly_note),
+            )
+            if (!feature.place.isNullOrBlank()) {
+                DetailRow(
+                    label = stringResource(R.string.detail_source_headline),
+                    value = feature.place,
+                )
+            }
         }
         if (feature.magnitude != null) {
             DetailRow(
