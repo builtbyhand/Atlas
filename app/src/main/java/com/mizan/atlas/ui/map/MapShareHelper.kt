@@ -10,8 +10,10 @@ import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.MapFeature
+import com.mizan.atlas.data.model.formatReadableIsoDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,8 +23,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val UTC_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.US).withZone(ZoneOffset.UTC)
+private const val READABLE_UTC_PATTERN = "EEE d MMM, HH:mm 'UTC'"
 
 data class RelativeTimeStrings(
     val justNow: String,
@@ -45,8 +46,10 @@ fun formatRelativeAndAbsoluteTime(
     timeIso: String,
     nowEpochMs: Long,
     strings: RelativeTimeStrings,
+    locale: Locale = Locale.getDefault(),
+    includeIso: Boolean = BuildConfig.DEBUG,
 ): String {
-    val absolute = formatAbsoluteUtc(timeEpochMs, timeIso)
+    val absolute = formatAbsoluteUtc(timeEpochMs, timeIso, locale, includeIso)
     if (timeEpochMs <= 0L || nowEpochMs < timeEpochMs) {
         return absolute
     }
@@ -60,11 +63,18 @@ fun formatRelativeAndAbsoluteTime(
     return if (absolute.isNotBlank()) "$relative ($absolute)" else relative
 }
 
-internal fun formatAbsoluteUtc(timeEpochMs: Long, timeIso: String): String =
+internal fun formatAbsoluteUtc(
+    timeEpochMs: Long,
+    timeIso: String,
+    locale: Locale = Locale.getDefault(),
+    includeIso: Boolean = BuildConfig.DEBUG,
+): String =
     if (timeEpochMs > 0L) {
-        UTC_FORMATTER.format(Instant.ofEpochMilli(timeEpochMs))
+        DateTimeFormatter.ofPattern(READABLE_UTC_PATTERN, locale)
+            .withZone(ZoneOffset.UTC)
+            .format(Instant.ofEpochMilli(timeEpochMs))
     } else {
-        timeIso.take(16)
+        formatReadableIsoDateTime(timeIso, locale, includeIso = includeIso)
     }
 
 internal fun contextRelativeTimeStrings(context: Context): RelativeTimeStrings =
@@ -90,8 +100,11 @@ internal fun formatEventTimestamp(
     )
 }
 
+internal fun resolveLayerLabelRes(layerId: String): Int? =
+    MapLayer.entries.firstOrNull { it.id == layerId }?.labelRes
+
 internal fun resolveLayerLabel(context: Context, layerId: String): String {
-    val resId = MapLayer.entries.firstOrNull { it.id == layerId }?.labelRes
+    val resId = resolveLayerLabelRes(layerId)
     return if (resId != null) context.getString(resId) else layerId
 }
 

@@ -1,5 +1,14 @@
 # Milestone Report
 
+## Map Detail Sheet Polish (Layer Labels & Release Time Formatting) (2026-12-09)
+
+- **Scope & Behaviour**:
+  - **Human layer labels (`MapScreen.kt`, `MapShareHelper.kt`)**: Added `resolveLayerLabelRes(layerId)` and updated `FeatureDetailContent`'s `Layer` row to resolve `MapLayer.labelRes` via `stringResource(...)` (matching the Layers sheet, event rows, and `formatEventShareText` which already resolves `resolveLayerLabel(context, feature.layer)`).
+  - **Readable UTC timestamps (`MapShareHelper.kt`, `MapFilterAndShareTest.kt`)**: Updated `formatAbsoluteUtc` (used by `formatEventTimestamp` in the `Time (UTC)` detail row and share text) to format timestamps as `"EEE d MMM, HH:mm 'UTC'"` (for example `"Thu 15 Oct, 00:00 UTC"`) instead of `"yyyy-MM-dd HH:mm 'UTC'"`, falling back to `formatReadableIsoDateTime(..., includeIso = includeIso)` when `timeEpochMs <= 0L`. Verified with unit test `resolvesHumanLayerLabelsAndFormatsReleaseTimestamp`.
+- **Verification**:
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 32s`; JUnit XML `total=47, passed=47, skipped=0, failures=0, errors=0`; `:app:detekt` and `:app:lintVitalRelease` passed.
+  - **Unverified at Runtime**: Detail sheet rendering and share sheet output on device/emulator have not been verified at runtime.
+
 ## UCDP Conflict Coverage Hardening (2026-12-09)
 
 - **Scope & Behaviour**:

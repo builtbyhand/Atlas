@@ -895,7 +895,8 @@ fun FeatureDetailContent(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-        DetailRow(label = stringResource(R.string.detail_layer), value = feature.layer)
+        val layerLabel = resolveLayerLabelRes(feature.layer)?.let { stringResource(it) } ?: feature.layer
+        DetailRow(label = stringResource(R.string.detail_layer), value = layerLabel)
         FeatureLayerMetadataRows(feature = feature) { label, value ->
             DetailRow(label = label, value = value)
         }

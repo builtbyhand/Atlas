@@ -174,4 +174,37 @@ class MapFilterAndShareTest {
         assertFalse(fallbackText.contains("https://"))
         assertTrue(fallbackText.contains("Coordinates: 20.000, 10.000"))
     }
+
+    @Test
+    fun resolvesHumanLayerLabelsAndFormatsReleaseTimestamp() {
+        assertEquals(
+            com.mizan.atlas.R.string.layer_weather_alerts,
+            com.mizan.atlas.ui.map.resolveLayerLabelRes("weather_alerts"),
+        )
+        assertEquals(
+            com.mizan.atlas.R.string.layer_conflict,
+            com.mizan.atlas.ui.map.resolveLayerLabelRes("conflict"),
+        )
+        assertEquals(null, com.mizan.atlas.ui.map.resolveLayerLabelRes("unknown_layer"))
+
+        val oct15EpochMs = java.time.Instant.parse("2026-10-15T00:00:00Z").toEpochMilli()
+        assertEquals(
+            "Thu 15 Oct, 00:00 UTC",
+            com.mizan.atlas.ui.map.formatAbsoluteUtc(
+                timeEpochMs = oct15EpochMs,
+                timeIso = "2026-10-15T00:00:00Z",
+                locale = java.util.Locale.UK,
+                includeIso = false,
+            ),
+        )
+        assertEquals(
+            "Thu 15 Oct, 00:00 UTC",
+            com.mizan.atlas.ui.map.formatAbsoluteUtc(
+                timeEpochMs = 0L,
+                timeIso = "2026-10-15T00:00:00Z",
+                locale = java.util.Locale.UK,
+                includeIso = false,
+            ),
+        )
+    }
 }
