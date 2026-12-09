@@ -1,5 +1,22 @@
 # Milestone Report
 
+## UCDP Conflict Hardening (Version Discovery, Multi-Page Merge & Codebook Labels) (2026-12-09)
+
+- **Scope & Behaviour**:
+  - **Dynamic `gedevents` candidate version discovery (`worker/src/conflict.ts`, `worker/src/index.ts`)**: Added `buildCandidateVersionCandidates(now)` using UCDP's `YY.0.M` monthly candidate scheme, probing backwards from the current month (and falling back to `26.0.10`). Exposed the discovered version in each feature's `properties.meta.datasetVersion`.
+  - **Multi-page fetch & merge (`UCDP_PAGES_TO_FETCH = 3`, `pagesize = 100`, `UCDP_CAP = 100`)**: `fetchUcdpLastPages` fetches up to the last 3 pages (filling partial final pages from earlier pages within the subrequest budget), `mergeUcdpRecords` merges and deduplicates by `id`, and `normalizeUcdpEvents` sorts by `best` fatalities descending then `date_end`/`date_start` recency descending before applying the 100-feature cap.
+  - **UCDP codebook `type_of_violence` mapping**: `formatUcdpViolenceType` maps `1` → `"State-based conflict"`, `2` → `"Non-state conflict"`, `3` → `"One-sided violence"` (verified against `fixtures/ucdp_candidate_sample.json`).
+  - **Android data-driven version display (`AtlasModels.kt`, `LayerFeatureEntity.kt`, `AtlasDatabase.kt`, `AppModule.kt`, `PointWeatherSheet.kt`, `MapScreen.kt`, `strings.xml`)**: Added `datasetVersion` to `MapFeature` and `LayerFeatureEntity` with Room `MIGRATION_3_4` (`version = 4`), and updated `FeatureLayerMetadataRows` to format `map_conflict_monthly_version_note` (`"Monthly dataset (UCDP GED Candidate %1$s, not live)"`) from `feature.datasetVersion` instead of hardcoding a version.
+- **Verification**:
+  - **Worker (`cd worker && npm run typecheck && npm test`)**: `Test Files 7 passed (7)`, `Tests 35 passed (35)` (including `worker/test/m9Sources.test.ts` on `fixtures/ucdp_candidate_sample.json`).
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 41s`; JUnit XML `total=46, passed=46, skipped=0, failures=0, errors=0`; `:app:detekt` and `:app:lintVitalRelease` passed.
+  - **Live Worker Deploy & Observability (`atlas-api`)**:
+    - Deployed `0033bce7-0ab4-4ff2-b756-cdfa640e4ca3` at `03:52:18Z`.
+    - Observability at `03:55:34Z` (`0033bce7`, `25,55 * * * *` cron): `outcome=ok`, `cpuTimeMs=34`, `wallTimeMs=13767`.
+    - Baseline before `0033bce7` (`0c393985`): `5,20,35,50 * * * *` `cpuTimeMs=9`, `wallTimeMs=386`; `*/15 * * * *` `cpuTimeMs=11`, `wallTimeMs=379`; `12,42 * * * *` `cpuTimeMs=14`, `wallTimeMs=5587`; `10,40 * * * *` `cpuTimeMs=10`, `wallTimeMs=1765`.
+    - Note: `0033bce7` was deployed at `03:52:18Z`, so its `10,40 * * * *` (`hour % 6 === 0`) conflict cron tick has not yet executed as of `03:56Z` (next tick at `06:10Z`). Live `GET /v1/layers/conflict` returns `HTTP 200` with `datasetVersion: "26.0.10"`.
+  - **Unverified at Runtime**: Android UI rendering and Room `MIGRATION_3_4` on device/emulator have not been verified at runtime.
+
 ## M9 UI Polish (Locale Dates, Layers Off State, Long-Press Pin & SWPC Key) (2026-12-09)
 
 > **Status:** Implemented, Detekt-clean, unit-tested (`46` tests, `0` failures), and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**.

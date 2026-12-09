@@ -24,6 +24,7 @@ data class LayerFeatureEntity(
     val magnitude: Double?,
     val place: String?,
     val tsunami: Boolean,
+    val datasetVersion: String? = null,
 ) {
     fun toDomain(): MapFeature = MapFeature(
         id = id,
@@ -40,6 +41,7 @@ data class LayerFeatureEntity(
         magnitude = magnitude,
         place = place,
         tsunami = tsunami,
+        datasetVersion = datasetVersion,
     )
 
     companion object {
@@ -58,6 +60,7 @@ data class LayerFeatureEntity(
             magnitude = feature.magnitude,
             place = feature.place,
             tsunami = feature.tsunami,
+            datasetVersion = feature.datasetVersion,
         )
     }
 }

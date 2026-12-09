@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NewsEntity::class,
         AlertHistoryEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AtlasDatabase : RoomDatabase() {
@@ -68,6 +68,12 @@ abstract class AtlasDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_alert_history_triggeredAtEpochMs` " +
                         "ON `alert_history` (`triggeredAtEpochMs`)",
                 )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `layer_features` ADD COLUMN `datasetVersion` TEXT")
             }
         }
     }

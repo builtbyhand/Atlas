@@ -80,6 +80,7 @@ class M9TelemetryParserTest {
         assertEquals("conflict", features[0].layer)
         assertEquals("Armed conflict event, Yemen: 2 deaths", features[0].title)
         assertEquals("Detailed conflict report headline", features[0].place)
+        assertEquals("26.0.10", features[0].datasetVersion)
     }
 
     @Test

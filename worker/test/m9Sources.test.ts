@@ -3,9 +3,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  buildCandidateVersionCandidates,
   buildUcdpCandidateUrl,
   formatUcdpTitle,
+  formatUcdpViolenceType,
   mapFatalitiesToSeverity,
+  mergeUcdpRecords,
   normalizeUcdpEvents,
 } from "../src/conflict";
 import { EONET_EVENTS_URL, mapEonetSeverity, normalizeEonetEvents } from "../src/eonet";
@@ -158,46 +161,37 @@ describe("M9a worker sources", () => {
     expect(activeState.informationalCount).toBe(1);
   });
 
-  it("normalizes UCDP GED Candidate events with readable titles, severity, and sourceHeadline in meta", () => {
-    expect(buildUcdpCandidateUrl("2026-09-09", 2)).toContain("gedevents/26.0.10");
-    expect(buildUcdpCandidateUrl("2026-09-09", 2)).toContain("StartDate=2026-09-09");
+  it("normalizes real UCDP GED Candidate fixture with version discovery, multi-page merge, and codebook violence labels", () => {
+    const candidates = buildCandidateVersionCandidates(new Date("2026-12-09T00:00:00Z"));
+    expect(candidates).toEqual(["26.0.12", "26.0.11", "26.0.10"]);
+    expect(buildUcdpCandidateUrl("26.0.11", "2026-09-10", 2)).toContain("gedevents/26.0.11");
+
+    expect(formatUcdpViolenceType(1)).toBe("State-based conflict");
+    expect(formatUcdpViolenceType(2)).toBe("Non-state conflict");
+    expect(formatUcdpViolenceType(3)).toBe("One-sided violence");
     expect(mapFatalitiesToSeverity(0)).toBe(1);
     expect(mapFatalitiesToSeverity(2)).toBe(2);
     expect(mapFatalitiesToSeverity(15)).toBe(3);
     expect(mapFatalitiesToSeverity(50)).toBe(4);
-    expect(formatUcdpTitle(1, "Yemen", 2)).toBe("Armed conflict event, Yemen: 2 deaths");
+    expect(formatUcdpTitle(1, "Ukraine", 1)).toBe("State-based conflict, Ukraine: 1 death");
 
-    const normalized = normalizeUcdpEvents({
-      Result: [
-        {
-          id: 101,
-          latitude: 14.76,
-          longitude: 49.61,
-          date_end: "2026-10-05",
-          country: "Yemen",
-          type_of_violence: 1,
-          best: 2,
-          source_headline: "Very long news headline from source report",
-        },
-        {
-          id: 102,
-          latitude: 15.55,
-          longitude: 32.53,
-          date_end: "2026-10-20",
-          country: "Sudan",
-          type_of_violence: 2,
-          best: 14,
-          source_headline: "Clashes reported in Khartoum",
-        },
-      ],
-    });
-    expect(normalized.features.map((f) => f.properties.id)).toEqual(["ucdp:102", "ucdp:101"]);
-    expect(normalized.features[0].properties.title).toBe("Non-state conflict, Sudan: 14 deaths");
-    expect(normalized.features[0].properties.severity).toBe(3);
-    expect(normalized.features[1].properties.title).toBe("Armed conflict event, Yemen: 2 deaths");
-    expect(normalized.features[1].properties.meta.sourceHeadline).toBe(
-      "Very long news headline from source report",
-    );
+    const realPayload = JSON.parse(readFileSync(fixturePath("ucdp_candidate_sample.json"), "utf8"));
+    const normalized = normalizeUcdpEvents(realPayload, "26.0.10", 10);
+    expect(normalized.features.length).toBe(10);
+    expect(normalized.truncated).toBe(true);
+    expect(normalized.features[0].properties.meta.datasetVersion).toBe("26.0.10");
+    // Sorted by fatalities descending, then recency descending.
+    const firstFat = normalized.features[0].properties.meta.fatalitiesBest as number;
+    const secondFat = normalized.features[1].properties.meta.fatalitiesBest as number;
+    expect(firstFat).toBeGreaterThanOrEqual(secondFat);
+    expect(typeof normalized.features[0].properties.meta.sourceHeadline).toBe("string");
+
+    // Partial final page filled from previous page via mergeUcdpRecords
+    const merged = mergeUcdpRecords([
+      [{ id: 999, best: 5, date_end: "2026-10-30", latitude: 10, longitude: 20, country: "Sudan", type_of_violence: 2 }],
+      realPayload.Result.slice(0, 5),
+    ]);
+    expect(merged.length).toBe(6);
   });
 
   it("rounds coordinates to 0.1 deg and normalizes Open-Meteo point forecast fixture", () => {

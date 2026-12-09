@@ -1,7 +1,11 @@
 import {
+  buildCandidateVersionCandidates,
   buildUcdpCandidateUrl,
+  mergeUcdpRecords,
   normalizeUcdpEvents,
+  UCDP_PAGES_TO_FETCH,
   type UcdpApiResponse,
+  type UcdpEventRecord,
 } from "./conflict";
 import { normalizeGdacsRss } from "./disasters";
 import {
@@ -473,36 +477,55 @@ async function getStoredTsunami(env: Env): Promise<TsunamiResponse> {
   return empty;
 }
 
-async function fetchLatestUcdpPage(
+async function fetchUcdpLastPages(
+  version: string,
   token: string,
   fetcher: typeof fetch,
   startDate?: string,
-): Promise<UcdpApiResponse | null> {
+): Promise<{ version: string; records: UcdpEventRecord[] } | null> {
   const headers = {
     "user-agent": USER_AGENT,
     accept: "application/json",
     "x-ucdp-access-token": token,
   };
-  const firstRes = await fetcher(buildUcdpCandidateUrl(startDate), {
+  const firstRes = await fetcher(buildUcdpCandidateUrl(version, startDate), {
     headers,
     signal: AbortSignal.timeout(5000),
   });
   if (!firstRes.ok) {
-    console.error(`[cron:conflict] upstream HTTP ${firstRes.status} ${firstRes.statusText}`);
     return null;
   }
   const firstJson = (await firstRes.json()) as UcdpApiResponse;
+  const firstRecords = Array.isArray(firstJson.Result) ? firstJson.Result : [];
   const totalPages = typeof firstJson.TotalPages === "number" ? firstJson.TotalPages : 1;
-  if (totalPages > 1) {
-    const lastRes = await fetcher(buildUcdpCandidateUrl(startDate, totalPages - 1), {
-      headers,
-      signal: AbortSignal.timeout(5000),
-    });
-    if (lastRes.ok) {
-      return (await lastRes.json()) as UcdpApiResponse;
+  if (totalPages <= 1) {
+    return { version, records: firstRecords };
+  }
+
+  const pageIndices: number[] = [];
+  for (let i = 1; i <= UCDP_PAGES_TO_FETCH; i++) {
+    const p = totalPages - i;
+    if (p >= 1) pageIndices.push(p);
+  }
+  const extraPages = await Promise.allSettled(
+    pageIndices.map(async (p) => {
+      const res = await fetcher(buildUcdpCandidateUrl(version, startDate, p), {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return [] as UcdpEventRecord[];
+      const json = (await res.json()) as UcdpApiResponse;
+      return Array.isArray(json.Result) ? json.Result : [];
+    }),
+  );
+  const collected: UcdpEventRecord[][] = [];
+  for (const r of extraPages) {
+    if (r.status === "fulfilled" && r.value.length > 0) {
+      collected.push(r.value);
     }
   }
-  return firstJson;
+  if (collected.length === 0) collected.push(firstRecords);
+  return { version, records: mergeUcdpRecords(collected) };
 }
 
 export async function pollConflictToKv(
@@ -527,13 +550,26 @@ export async function pollConflictToKv(
   } else {
     try {
       const startDate = new Date(now.getTime() - 90 * 86_400_000).toISOString().slice(0, 10);
-      let payload = await fetchLatestUcdpPage(token, fetcher, startDate);
-      if (payload && (!Array.isArray(payload.Result) || payload.Result.length === 0)) {
-        // If monthly candidate release lags > 90 days, fall back to its latest page without StartDate.
-        payload = await fetchLatestUcdpPage(token, fetcher);
+      const candidates = buildCandidateVersionCandidates(now);
+      let resolved: { version: string; records: UcdpEventRecord[] } | null = null;
+      for (const ver of candidates) {
+        const res = await fetchUcdpLastPages(ver, token, fetcher, startDate);
+        if (res && res.records.length > 0) {
+          resolved = res;
+          break;
+        }
+        // If 90-day window is empty on an older candidate release, check unfiltered pages on that version.
+        const unfiltered = await fetchUcdpLastPages(ver, token, fetcher);
+        if (unfiltered && unfiltered.records.length > 0) {
+          resolved = unfiltered;
+          break;
+        }
       }
-      if (!payload) return;
-      collection = normalizeUcdpEvents(payload);
+      if (!resolved) {
+        console.error("[cron:conflict] No reachable UCDP candidate version succeeded");
+        return;
+      }
+      collection = normalizeUcdpEvents({ Result: resolved.records }, resolved.version);
     } catch (error) {
       console.error("[cron:conflict] poll failed", error);
       return;

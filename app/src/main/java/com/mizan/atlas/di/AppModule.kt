@@ -85,7 +85,11 @@ object AppModule {
             context,
             AtlasDatabase::class.java,
             "atlas.db",
-        ).addMigrations(AtlasDatabase.MIGRATION_1_2, AtlasDatabase.MIGRATION_2_3)
+        ).addMigrations(
+            AtlasDatabase.MIGRATION_1_2,
+            AtlasDatabase.MIGRATION_2_3,
+            AtlasDatabase.MIGRATION_3_4,
+        )
             .build()
 
     @Provides

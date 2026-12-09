@@ -279,3 +279,24 @@ internal fun TsunamiAlertBanner(
         }
     }
 }
+
+@Composable
+internal fun FeatureLayerMetadataRows(
+    feature: com.mizan.atlas.data.model.MapFeature,
+    renderRow: @Composable (String, String) -> Unit,
+) {
+    if (feature.layer == MapLayer.EONET.id && !feature.place.isNullOrBlank()) {
+        renderRow(stringResource(R.string.detail_category), feature.place)
+    }
+    if (feature.layer == MapLayer.CONFLICT.id) {
+        val cadenceText = if (!feature.datasetVersion.isNullOrBlank()) {
+            stringResource(R.string.map_conflict_monthly_version_note, feature.datasetVersion)
+        } else {
+            stringResource(R.string.map_conflict_monthly_note)
+        }
+        renderRow(stringResource(R.string.detail_cadence), cadenceText)
+        if (!feature.place.isNullOrBlank()) {
+            renderRow(stringResource(R.string.detail_source_headline), feature.place)
+        }
+    }
+}

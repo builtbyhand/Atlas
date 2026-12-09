@@ -70,6 +70,7 @@ data class MapFeature(
     val magnitude: Double?,
     val place: String?,
     val tsunami: Boolean,
+    val datasetVersion: String? = null,
 )
 
 object AtlasGeoJsonParser {
@@ -113,6 +114,7 @@ object AtlasGeoJsonParser {
                     ?: meta?.get("categoryTitle")?.jsonPrimitiveOrNull()?.content
                     ?: meta?.get("sourceHeadline")?.jsonPrimitiveOrNull()?.content,
                 tsunami = meta?.get("tsunami")?.jsonPrimitiveOrNull()?.booleanOrNull ?: false,
+                datasetVersion = meta?.get("datasetVersion")?.jsonPrimitiveOrNull()?.content,
             )
         }
     }

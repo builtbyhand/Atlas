@@ -896,20 +896,8 @@ fun FeatureDetailContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         DetailRow(label = stringResource(R.string.detail_layer), value = feature.layer)
-        if (feature.layer == MapLayer.EONET.id && !feature.place.isNullOrBlank()) {
-            DetailRow(label = stringResource(R.string.detail_category), value = feature.place)
-        }
-        if (feature.layer == MapLayer.CONFLICT.id) {
-            DetailRow(
-                label = stringResource(R.string.detail_cadence),
-                value = stringResource(R.string.map_conflict_monthly_note),
-            )
-            if (!feature.place.isNullOrBlank()) {
-                DetailRow(
-                    label = stringResource(R.string.detail_source_headline),
-                    value = feature.place,
-                )
-            }
+        FeatureLayerMetadataRows(feature = feature) { label, value ->
+            DetailRow(label = label, value = value)
         }
         if (feature.magnitude != null) {
             DetailRow(
