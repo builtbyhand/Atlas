@@ -39,6 +39,7 @@
     <string name="map_filters_eonet_window">Natural events window</string>
     <string name="map_filters_conflict_window">Conflict window</string>
     <string name="detail_category">Category</string>
+    <string name="detail_last_nasa_update">Last NASA update</string>
     <string name="detail_source_headline">Headline</string>
     <string name="detail_cadence">Cadence</string>
     <string name="detail_coverage">Coverage</string>

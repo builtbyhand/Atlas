@@ -4,10 +4,42 @@ import {
   MAX_FEATURES_PER_RESPONSE,
 } from "./earthquakes";
 
+export const EONET_DAYS_PARAM = 365;
 export const EONET_EVENTS_URL =
-  "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=200&category=" +
+  `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=200&days=${EONET_DAYS_PARAM}&category=` +
   "drought,dustHaze,earthquakes,floods,landslides,manmade,seaLakeIce,severeStorms,snow,tempExtremes,volcanoes,waterColor";
 export const EONET_CAP = 100;
+
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Per-category maximum age (in days) for the latest geometry reading:
+ * - 30d: fast-moving meteorological/surface hazards (severeStorms, dustHaze, floods, landslides, tempExtremes, snow, earthquakes)
+ * - 90d: seasonal/medium-cadence events (seaLakeIce, waterColor, manmade, fallback)
+ * - 180d: multi-month drought tracking
+ * - 365d: persistent volcanic unrest/eruptions (drops multi-year stale entries like 2022 Stromboli)
+ */
+export function getEonetCategoryCutoffDays(categoryId: string): number {
+  switch (categoryId) {
+    case "severeStorms":
+    case "dustHaze":
+    case "floods":
+    case "landslides":
+    case "tempExtremes":
+    case "snow":
+    case "earthquakes":
+      return 30;
+    case "drought":
+      return 180;
+    case "volcanoes":
+      return 365;
+    case "seaLakeIce":
+    case "waterColor":
+    case "manmade":
+    default:
+      return 90;
+  }
+}
 
 interface EonetCategory {
   id?: unknown;
@@ -113,10 +145,15 @@ function extractPointCoordinates(geom: EonetGeometry): [number, number] | null {
   return null;
 }
 
-export function normalizeEonetEvents(raw: unknown, cap: number = EONET_CAP): AtlasFeatureCollection {
+export function normalizeEonetEvents(
+  raw: unknown,
+  cap: number = EONET_CAP,
+  now: Date = new Date(),
+): AtlasFeatureCollection {
   const data = raw as EonetRawResponse;
   const events = Array.isArray(data?.events) ? (data.events as EonetRawEvent[]) : [];
   const features: AtlasFeature[] = [];
+  const nowMs = now.getTime();
 
   for (const ev of events) {
     const id = typeof ev.id === "string" ? ev.id.trim() : "";
@@ -135,22 +172,31 @@ export function normalizeEonetEvents(raw: unknown, cap: number = EONET_CAP): Atl
     const categoryTitle = typeof primaryCategory?.title === "string" ? primaryCategory.title : categoryId;
 
     const geometries = Array.isArray(ev.geometry) ? (ev.geometry as EonetGeometry[]) : [];
-    const latestGeom = geometries.length > 0 ? geometries[geometries.length - 1] : null;
-    if (!latestGeom) continue;
+    const datedGeoms = geometries
+      .map((geom) => {
+        const point = extractPointCoordinates(geom);
+        const dateStr = typeof geom.date === "string" ? geom.date.trim() : "";
+        const timeMs = dateStr.length > 0 ? Date.parse(dateStr) : Number.NaN;
+        if (!point || !Number.isFinite(timeMs)) return null;
+        return { geom, point, dateStr, timeMs };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .sort((a, b) => b.timeMs - a.timeMs);
 
-    const point = extractPointCoordinates(latestGeom);
-    if (!point) continue;
+    const latest = datedGeoms[0];
+    if (!latest) continue;
 
+    const cutoffDays = getEonetCategoryCutoffDays(categoryId);
+    if (nowMs - latest.timeMs > cutoffDays * MS_PER_DAY) continue;
+
+    const { geom: latestGeom, point, timeMs } = latest;
     const magnitudeValue =
       typeof latestGeom.magnitudeValue === "number" && Number.isFinite(latestGeom.magnitudeValue)
         ? latestGeom.magnitudeValue
         : null;
     const magnitudeUnit =
       typeof latestGeom.magnitudeUnit === "string" ? latestGeom.magnitudeUnit : null;
-    const dateIso =
-      typeof latestGeom.date === "string" && latestGeom.date.trim().length > 0
-        ? latestGeom.date
-        : new Date().toISOString();
+    const dateIso = new Date(timeMs).toISOString();
 
     const sources = Array.isArray(ev.sources) ? (ev.sources as EonetSource[]) : [];
     const sourceUrl = typeof sources[0]?.url === "string" ? sources[0].url : null;

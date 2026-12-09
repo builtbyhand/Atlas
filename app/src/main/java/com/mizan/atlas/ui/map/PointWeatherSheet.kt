@@ -37,6 +37,7 @@ import com.mizan.atlas.data.model.PointWeather
 import com.mizan.atlas.data.model.TsunamiMessageItem
 import com.mizan.atlas.data.model.formatPointTemperature
 import com.mizan.atlas.data.model.formatPointWindSpeed
+import com.mizan.atlas.data.model.formatReadableIsoDateTime
 import com.mizan.atlas.data.model.formatShortLocalDate
 import com.mizan.atlas.data.model.weatherCodeLabelRes
 import com.mizan.atlas.data.settings.UnitsPreference
@@ -288,8 +289,17 @@ internal fun FeatureLayerMetadataRows(
     feature: com.mizan.atlas.data.model.MapFeature,
     renderRow: @Composable (String, String) -> Unit,
 ) {
-    if (feature.layer == MapLayer.EONET.id && !feature.place.isNullOrBlank()) {
-        renderRow(stringResource(R.string.detail_category), feature.place)
+    if (feature.layer == MapLayer.EONET.id) {
+        if (!feature.place.isNullOrBlank()) {
+            renderRow(stringResource(R.string.detail_category), feature.place)
+        }
+        val lastNasaUpdate = formatReadableIsoDateTime(
+            feature.timeIso,
+            includeIso = BuildConfig.DEBUG,
+        )
+        if (lastNasaUpdate.isNotBlank()) {
+            renderRow(stringResource(R.string.detail_last_nasa_update), lastNasaUpdate)
+        }
     }
     if (feature.layer == MapLayer.CONFLICT.id) {
         val cadenceText = if (!feature.datasetVersion.isNullOrBlank()) {

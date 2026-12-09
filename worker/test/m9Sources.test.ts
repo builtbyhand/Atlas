@@ -11,7 +11,13 @@ import {
   mergeUcdpRecords,
   normalizeUcdpEvents,
 } from "../src/conflict";
-import { EONET_EVENTS_URL, mapEonetSeverity, normalizeEonetEvents } from "../src/eonet";
+import {
+  EONET_CAP,
+  EONET_EVENTS_URL,
+  getEonetCategoryCutoffDays,
+  mapEonetSeverity,
+  normalizeEonetEvents,
+} from "../src/eonet";
 import { pollSpaceWeatherToKv, pollTsunamiToKv, type Env } from "../src/index";
 import { normalizeSpaceWeather } from "../src/spaceWeather";
 import { classifyTsunamiLevel, mergeTsunamiMessages, parseTsunamiAtom } from "../src/tsunami";
@@ -23,8 +29,10 @@ const fixturePath = (name: string) => resolve(currentDir, "../../fixtures", name
 describe("M9a worker sources", () => {
   it("normalizes real NASA EONET v3 fixture, excludes wildfires even when crowded, and maps severity", () => {
     expect(EONET_EVENTS_URL).toContain("category=");
+    expect(EONET_EVENTS_URL).toContain("days=365");
     expect(EONET_EVENTS_URL).not.toContain("wildfires");
 
+    const fixedNow = new Date("2026-12-09T00:00:00Z");
     const raw = JSON.parse(readFileSync(fixturePath("nasa_eonet_events.json"), "utf8"));
     const manyWildfires = Array.from({ length: 120 }, (_, i) => ({
       id: `EONET_WF_${i}`,
@@ -36,6 +44,7 @@ describe("M9a worker sources", () => {
     const collection = normalizeEonetEvents(
       { events: [...manyWildfires, ...(raw.events as unknown[])] },
       100,
+      fixedNow,
     );
     expect(collection.features.length).toBeGreaterThan(0);
     expect(collection.features.every((f) => f.properties.layer === "eonet")).toBe(true);
@@ -46,7 +55,63 @@ describe("M9a worker sources", () => {
     expect(mapEonetSeverity("seaLakeIce", null, null)).toBe(0);
   });
 
+  it("drops stale EONET events by per-category cutoff and sorts geometries by date", () => {
+    const fixedNow = new Date("2026-12-09T00:00:00Z");
+    expect(getEonetCategoryCutoffDays("severeStorms")).toBe(30);
+    expect(getEonetCategoryCutoffDays("seaLakeIce")).toBe(90);
+    expect(getEonetCategoryCutoffDays("volcanoes")).toBe(365);
+
+    const realFixture = JSON.parse(readFileSync(fixturePath("nasa_eonet_events.json"), "utf8"));
+    const syntheticEvents = [
+      {
+        id: "STALE_STROMBOLI",
+        title: "Stromboli",
+        categories: [{ id: "volcanoes", title: "Volcanoes" }],
+        geometry: [{ type: "Point", coordinates: [15.21, 38.79], date: "2022-08-07T00:00:00Z" }],
+      },
+      {
+        id: "STALE_STORM_31D",
+        title: "Old Storm",
+        categories: [{ id: "severeStorms", title: "Severe Storms" }],
+        geometry: [{ type: "Point", coordinates: [-70, 20], date: "2026-11-07T00:00:00Z" }],
+      },
+      {
+        id: "UNSORTED_GEOM_STORM",
+        title: "Unsorted Active Storm",
+        categories: [{ id: "severeStorms", title: "Severe Storms" }],
+        geometry: [
+          { type: "Point", coordinates: [-65, 22], date: "2026-12-06T00:00:00Z", magnitudeValue: 50, magnitudeUnit: "kts" },
+          { type: "Point", coordinates: [-67, 24], date: "2026-12-08T12:00:00Z", magnitudeValue: 75, magnitudeUnit: "kts" },
+          { type: "Point", coordinates: [-64, 21], date: "2026-12-05T00:00:00Z", magnitudeValue: 40, magnitudeUnit: "kts" },
+        ],
+      },
+      {
+        id: "RECENT_VOLCANO_364D",
+        title: "Active Volcano",
+        categories: [{ id: "volcanoes", title: "Volcanoes" }],
+        geometry: [{ type: "Point", coordinates: [-155.28, 19.42], date: "2025-12-10T00:00:00Z" }],
+      },
+    ];
+
+    const res = normalizeEonetEvents(
+      { events: [...(realFixture.events as unknown[]), ...syntheticEvents] },
+      EONET_CAP,
+      fixedNow,
+    );
+    const ids = res.features.map((f) => f.properties.id);
+    expect(ids).not.toContain("eonet:STALE_STROMBOLI");
+    expect(ids).not.toContain("eonet:STALE_STORM_31D");
+    expect(ids).toContain("eonet:UNSORTED_GEOM_STORM");
+    expect(ids).toContain("eonet:RECENT_VOLCANO_364D");
+
+    const unsorted = res.features.find((f) => f.properties.id === "eonet:UNSORTED_GEOM_STORM");
+    expect(unsorted?.properties.time).toBe("2026-12-08T12:00:00.000Z");
+    expect(unsorted?.properties.severity).toBe(3);
+    expect(unsorted?.geometry.coordinates).toEqual([-67, 24]);
+  });
+
   it("sorts EONET by severity then recency before capping and supports MultiPolygon", () => {
+    const fixedNow = new Date("2026-12-09T00:00:00Z");
     const raw = {
       events: [
         {
@@ -84,7 +149,7 @@ describe("M9a worker sources", () => {
       ],
     };
 
-    const capped = normalizeEonetEvents(raw, 2);
+    const capped = normalizeEonetEvents(raw, 2, fixedNow);
     expect(capped.truncated).toBe(true);
     expect(capped.features.map((f) => f.properties.id)).toEqual(["eonet:STORM_1", "eonet:VOLC_1"]);
     const volcCoords = capped.features[1].geometry.coordinates;

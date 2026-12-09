@@ -1,5 +1,18 @@
 # Milestone Report
 
+## EONET Staleness Filtering & "Last NASA update" Detail Row (2026-12-09)
+
+- **Scope & Behaviour**:
+  - **EONET v3 `days=365` & per-category staleness cutoffs (`worker/src/eonet.ts`)**: Verified NASA EONET v3 `days` query parameter and updated `EONET_EVENTS_URL` with `days=365`. Added `getEonetCategoryCutoffDays(categoryId)` (`30` days for `severeStorms`/`dustHaze`/`floods`/`landslides`/`tempExtremes`/`snow`/`earthquakes`, `90` days for `seaLakeIce`/`waterColor`/`manmade`/default, `180` days for `drought`, `365` days for `volcanoes`), and updated `normalizeEonetEvents` to sort geometries by `Date.parse(geom.date)` descending instead of assuming the last array element is newest, dropping stale open entries such as Stromboli (`2022-08-07`).
+  - **Android "Last NASA update" row (`PointWeatherSheet.kt`, `strings.xml`)**: Added `detail_last_nasa_update` (`"Last NASA update"`) in `FeatureLayerMetadataRows` for `MapLayer.EONET`, formatted with `formatReadableIsoDateTime(feature.timeIso, includeIso = BuildConfig.DEBUG)`.
+- **Verification**:
+  - **Worker (`cd worker && npm run typecheck && npm test`)**: `Test Files 7 passed (7)`, `Tests 36 passed (36)` (includes new test on `fixtures/nasa_eonet_events.json`, synthetic stale events, and unsorted geometry arrays).
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 28s`; JUnit XML `total=47, passed=47, skipped=0, failures=0, errors=0`.
+  - **Live Worker Deploy & Observability (`atlas-api`, Version ID `c80223df-4b33-4aba-8537-0a27b9560e18`)**:
+    - `04:40:17Z` (`10,40 * * * *` cron): `outcome=ok`, `cpuTimeMs=11`, `wallTimeMs=1727` (zero `exceededCpu`).
+    - Live `GET /v1/layers/eonet`: `28` features (`truncated: false`), `Stromboli` absent, time span `2025-12-29T00:00:00.000Z .. 2026-12-08T18:00:00.000Z`; present categories `severeStorms: 3`, `volcanoes: 11`, `seaLakeIce: 14`; empty categories `drought`, `dustHaze`, `earthquakes`, `floods`, `landslides`, `manmade`, `snow`, `tempExtremes`, `waterColor`.
+  - **Unverified at Runtime**: Android UI rendering of the `"Last NASA update"` row on device/emulator has not been verified at runtime.
+
 ## Map Detail Sheet Polish (Layer Labels & Release Time Formatting) (2026-12-09)
 
 - **Scope & Behaviour**:
