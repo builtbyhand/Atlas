@@ -2,6 +2,7 @@ package com.mizan.atlas.ui.alerts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mizan.atlas.data.alerts.AlertBoundingBox
 import com.mizan.atlas.data.alerts.AlertLayer
 import com.mizan.atlas.data.alerts.AlertPreferences
 import com.mizan.atlas.data.alerts.AlertPreferencesRepository
@@ -21,6 +22,7 @@ import javax.inject.Inject
 
 data class AlertsUiState(
     val preferences: AlertPreferences = AlertPreferences(),
+    val lastMapViewport: AlertBoundingBox? = null,
     val history: List<AlertHistoryEntity> = emptyList(),
     val spaceWeather: SpaceWeatherStatus? = null,
     val tsunami: TsunamiStatus? = null,
@@ -38,12 +40,14 @@ class AlertsViewModel @Inject constructor(
 
     val uiState: StateFlow<AlertsUiState> = combine(
         preferencesRepository.preferences,
+        preferencesRepository.lastMapViewport,
         alertHistoryDao.observeAlertHistory(),
         spaceWeatherFlow,
         tsunamiFlow,
-    ) { prefs, history, spaceWeather, tsunami ->
+    ) { prefs, viewport, history, spaceWeather, tsunami ->
         AlertsUiState(
             preferences = prefs,
+            lastMapViewport = viewport,
             history = history,
             spaceWeather = spaceWeather,
             tsunami = tsunami,
@@ -80,6 +84,37 @@ class AlertsViewModel @Inject constructor(
     fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int) {
         viewModelScope.launch {
             preferencesRepository.setQuietHours(enabled, startHourLocal, endHourLocal)
+        }
+    }
+
+    fun togglePresetRegion(regionId: String) {
+        viewModelScope.launch {
+            preferencesRepository.togglePresetRegion(regionId)
+        }
+    }
+
+    fun useCurrentMapViewport() {
+        val viewport = uiState.value.lastMapViewport ?: return
+        viewModelScope.launch {
+            preferencesRepository.setCustomRegion(viewport)
+        }
+    }
+
+    fun clearCustomRegion() {
+        viewModelScope.launch {
+            preferencesRepository.setCustomRegion(null)
+        }
+    }
+
+    fun clearAllRegions() {
+        viewModelScope.launch {
+            preferencesRepository.clearAllRegions()
+        }
+    }
+
+    fun setDailyDigest(enabled: Boolean, hourLocal: Int, minuteLocal: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setDailyDigest(enabled, hourLocal, minuteLocal)
         }
     }
 

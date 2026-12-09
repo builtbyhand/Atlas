@@ -1,5 +1,15 @@
 # Milestone Report
 
+## M10a: Region-Based Alerts, Daily Digest & Map "Filters on" Indicator (2026-12-09)
+
+- **Scope & Behaviour**:
+  - **Region Alerts (`AlertPreferences.kt`, `AlertPreferencesRepository.kt`, `AlertRegionsAndDigestCards.kt`, `AlertsViewModel.kt`, `AlertsScreen.kt`, `MapViewModel.kt`)**: Added 8 fixed world preset regions (`AlertPresetRegion`) plus a custom bounding box derived from the user's current map view (`AlertBoundingBox.fromCamera` saved on camera idle — zero GPS or location permission). Empty selection = worldwide. Updated `AlertEvaluator.filterTriggeredEvents` to filter by selected regions alongside per-layer thresholds, quiet hours, and deduplication. Included `AlertLayer.EONET` and `AlertLayer.CONFLICT`; excluded `outages` (high country/ASN noise) and `flights` (ephemeral, uncached in Room, disabled).
+  - **Daily Digest (`DailyDigestBuilder`, `AtlasDailyDigestWorker.kt`, `AlertScheduler.kt`, `AlertNotificationHelper.kt`, `MainActivity.kt`, `AtlasApp.kt`, `MapScreen.kt`)**: Added optional daily digest notification at a user-chosen local time via `PeriodicWorkRequestBuilder(24, TimeUnit.HOURS)` + `setInitialDelay` + `ExistingPeriodicWorkPolicy.UPDATE` (no exact alarms or wake locks). Reads cached Room features only, summarizes layer counts and top 3 severe events within selected regions, respects quiet hours and `POST_NOTIFICATIONS` permission, and opens the Map Events list on tap.
+  - **Map "Filters on" Indicator (`MapPanelActions.kt`, `strings.xml`)**: Added a `Filters on` pill indicator to `MapActionsButton` while `uiState.hasActiveFilters` is true.
+- **Verification**:
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 22s`; JUnit XML `total=52, passed=52, skipped=0, failures=0, errors=0` (includes `M10AlertsAndDigestTest`); `:app:detekt` and `:app:lintVitalRelease` passed.
+  - **Unverified at Runtime**: Alerts region UI, WorkManager daily digest delivery/tap deep link, and `Filters on` indicator on device/emulator have not been verified at runtime.
+
 ## M6b + M6c Flights (Fixture-Only Build, Kill Switch & ODbL Attribution) (2026-12-09)
 
 - **Key Limit & Safety Policy**:

@@ -5,6 +5,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mizan.atlas.R
+import com.mizan.atlas.data.alerts.AlertBoundingBox
+import com.mizan.atlas.data.alerts.AlertPreferencesRepository
 import com.mizan.atlas.data.map.EventSortOrder
 import com.mizan.atlas.data.map.MapFilterAction
 import com.mizan.atlas.data.map.MapFilterPreferences
@@ -149,6 +151,7 @@ class MapViewModel @Inject constructor(
     private val filterRepository: MapFilterRepository,
     private val telemetryRepository: TelemetryStatusRepository,
     private val settingsRepository: SettingsRepository,
+    private val alertPreferencesRepository: AlertPreferencesRepository,
     private val savedStateHandle: SavedStateHandle,
     @Named("defaultDispatcher") private val computeDispatcher: CoroutineDispatcher,
     @Named("mapClockTicker") private val clockTicker: Flow<Long>,
@@ -407,6 +410,9 @@ class MapViewModel @Inject constructor(
         savedStateHandle[KEY_ZOOM] = zoom
         savedStateHandle[KEY_BEARING] = bearing
         savedStateHandle[KEY_TILT] = tilt
+        viewModelScope.launch {
+            alertPreferencesRepository.setLastMapViewport(AlertBoundingBox.fromCamera(lat, lon, zoom))
+        }
         if (MapLayer.FLIGHTS in controls.value.enabledLayers) {
             refreshFlights(immediate = false)
         }

@@ -27,7 +27,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -80,18 +83,26 @@ internal fun MapActionsButton(
         MaterialTheme.colorScheme.onSurface
     }
     Box(modifier = modifier) {
-        FilledTonalIconButton(
-            onClick = { expanded = true },
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = containerColor,
-                contentColor = contentColor,
-            ),
-            modifier = Modifier.size(AtlasSpacing.minTouchTarget),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.MoreVert,
-                contentDescription = stringResource(R.string.map_actions_button),
-            )
+            if (uiState.hasActiveFilters) {
+                FiltersOnPill(onClick = { expanded = true })
+            }
+            FilledTonalIconButton(
+                onClick = { expanded = true },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                ),
+                modifier = Modifier.size(AtlasSpacing.minTouchTarget),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.map_actions_button),
+                )
+            }
         }
         DropdownMenu(
             expanded = expanded,
@@ -171,6 +182,24 @@ fun handleMapKeyEvent(
         event.key == Key.G -> { onToggleLegend(); true }
         event.key == Key.R -> { onRefresh(); true }
         else -> false
+    }
+}
+
+@Composable
+private fun FiltersOnPill(onClick: () -> Unit) {
+    val filtersOnDesc = stringResource(R.string.map_filters_on_desc)
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.semantics { contentDescription = filtersOnDesc },
+    ) {
+        Text(
+            text = stringResource(R.string.map_filters_on),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
+        )
     }
 }
 

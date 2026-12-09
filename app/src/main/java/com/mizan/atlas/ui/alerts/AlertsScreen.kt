@@ -103,6 +103,14 @@ fun AlertsScreen(
         onCheckNow = { AlertScheduler.triggerImmediateCheck(context) },
         onSetThreshold = viewModel::setLayerThreshold,
         onSetQuietHours = viewModel::setQuietHours,
+        onTogglePresetRegion = viewModel::togglePresetRegion,
+        onUseCurrentMapViewport = viewModel::useCurrentMapViewport,
+        onClearCustomRegion = viewModel::clearCustomRegion,
+        onClearAllRegions = viewModel::clearAllRegions,
+        onSetDailyDigest = { enabled, hour, minute ->
+            viewModel.setDailyDigest(enabled, hour, minute)
+            AlertScheduler.ensureDailyDigest(context, enabled, hour, minute)
+        },
         onClearHistory = viewModel::clearHistory,
         onRefreshTelemetry = viewModel::refreshTelemetry,
         modifier = modifier,
@@ -118,6 +126,11 @@ fun AlertsContent(
     onCheckNow: () -> Unit,
     onSetThreshold: (AlertLayer, Int) -> Unit,
     onSetQuietHours: (Boolean, Int, Int) -> Unit,
+    onTogglePresetRegion: (String) -> Unit = {},
+    onUseCurrentMapViewport: () -> Unit = {},
+    onClearCustomRegion: () -> Unit = {},
+    onClearAllRegions: () -> Unit = {},
+    onSetDailyDigest: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onClearHistory: () -> Unit,
     onRefreshTelemetry: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -139,19 +152,12 @@ fun AlertsContent(
                     .fillMaxSize(),
             ) {
             if (!hasNotificationPermission) {
-                item(key = "permission_banner") {
-                    PermissionCard(onRequestPermission = onRequestPermission)
-                }
+                item(key = "permission_banner") { PermissionCard(onRequestPermission = onRequestPermission) }
             }
             item(key = "space_weather") {
-                SpaceWeatherCard(
-                    spaceWeather = state.spaceWeather,
-                    onRefresh = onRefreshTelemetry,
-                )
+                SpaceWeatherCard(spaceWeather = state.spaceWeather, onRefresh = onRefreshTelemetry)
             }
-            item(key = "tsunami_status") {
-                TsunamiStatusCard(tsunami = state.tsunami)
-            }
+            item(key = "tsunami_status") { TsunamiStatusCard(tsunami = state.tsunami) }
             item(key = "monitoring") {
                 MonitoringCard(
                     enabled = state.preferences.backgroundChecksEnabled,
@@ -159,23 +165,27 @@ fun AlertsContent(
                     onCheckNow = onCheckNow,
                 )
             }
-            item(key = "thresholds") {
-                ThresholdsCard(
+            item(key = "regions") {
+                AlertRegionsCard(
                     preferences = state.preferences,
-                    onSetThreshold = onSetThreshold,
+                    hasLastMapViewport = state.lastMapViewport != null,
+                    onTogglePresetRegion = onTogglePresetRegion,
+                    onUseCurrentMapViewport = onUseCurrentMapViewport,
+                    onClearCustomRegion = onClearCustomRegion,
+                    onClearAllRegions = onClearAllRegions,
                 )
+            }
+            item(key = "thresholds") {
+                ThresholdsCard(preferences = state.preferences, onSetThreshold = onSetThreshold)
+            }
+            item(key = "daily_digest") {
+                DailyDigestCard(preferences = state.preferences, onSetDailyDigest = onSetDailyDigest)
             }
             item(key = "quiet_hours") {
-                QuietHoursCard(
-                    preferences = state.preferences,
-                    onSetQuietHours = onSetQuietHours,
-                )
+                QuietHoursCard(preferences = state.preferences, onSetQuietHours = onSetQuietHours)
             }
             item(key = "history_header") {
-                HistoryHeaderRow(
-                    hasHistory = state.history.isNotEmpty(),
-                    onClearHistory = onClearHistory,
-                )
+                HistoryHeaderRow(hasHistory = state.history.isNotEmpty(), onClearHistory = onClearHistory)
             }
             if (state.history.isEmpty()) {
                 item(key = "history_empty") {
@@ -186,9 +196,7 @@ fun AlertsContent(
                     )
                 }
             } else {
-                items(state.history, key = { it.id }) { item ->
-                    AlertHistoryRow(item = item)
-                }
+                items(state.history, key = { it.id }) { item -> AlertHistoryRow(item = item) }
             }
         }
         }
@@ -481,6 +489,7 @@ private fun layerLabelRes(layer: AlertLayer): Int = when (layer) {
     AlertLayer.WILDFIRES -> R.string.layer_wildfires
     AlertLayer.DISASTERS -> R.string.layer_disasters
     AlertLayer.WEATHER_ALERTS -> R.string.layer_weather_alerts
+    AlertLayer.CONFLICT -> R.string.layer_conflict
     AlertLayer.EONET -> R.string.layer_eonet
 }
 

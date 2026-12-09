@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -89,11 +90,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun MapScreen(
     isTabletopPosture: Boolean = false,
+    openEventsOnStart: Boolean = false,
+    onOpenEventsConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    LaunchedEffect(openEventsOnStart) {
+        if (openEventsOnStart) {
+            viewModel.setOpenPanel(MapPanel.EVENTS)
+            onOpenEventsConsumed()
+        }
+    }
     MapScreenContent(
         uiState = uiState,
         isTabletopPosture = isTabletopPosture,

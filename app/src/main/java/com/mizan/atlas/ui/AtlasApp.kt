@@ -88,11 +88,30 @@ private val topLevelDestinations = listOf(
 )
 
 @Composable
+private fun OpenEventsNavigationEffect(
+    openEventsOnStart: Boolean,
+    navController: androidx.navigation.NavHostController,
+) {
+    androidx.compose.runtime.LaunchedEffect(openEventsOnStart) {
+        if (openEventsOnStart) {
+            navController.navigate(MapRoute) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+}
+
+@Composable
 fun AtlasApp(
     showDebugOverlay: Boolean = false,
+    openEventsOnStart: Boolean = false,
+    onOpenEventsConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
+    OpenEventsNavigationEffect(openEventsOnStart = openEventsOnStart, navController = navController)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val reducedMotion = rememberReducedMotion()
@@ -143,7 +162,11 @@ fun AtlasApp(
                 exitTransition = { fadeOut(Motion.fastSpec(reducedMotion)) },
             ) {
                 composable<MapRoute> {
-                    MapScreen(isTabletopPosture = foldPosture == "Tabletop")
+                    MapScreen(
+                        isTabletopPosture = foldPosture == "Tabletop",
+                        openEventsOnStart = openEventsOnStart,
+                        onOpenEventsConsumed = onOpenEventsConsumed,
+                    )
                 }
                 composable<FeedRoute> {
                     FeedScreen()

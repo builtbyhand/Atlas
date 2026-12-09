@@ -1,0 +1,57 @@
+package com.mizan.atlas.workers
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.mizan.atlas.data.alerts.AlertEvaluator
+import com.mizan.atlas.data.alerts.AlertLayer
+import com.mizan.atlas.data.alerts.AlertPreferencesRepository
+import com.mizan.atlas.data.alerts.DailyDigestBuilder
+import com.mizan.atlas.data.repository.LayerRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
+import java.time.ZoneId
+
+class AtlasDailyDigestWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(appContext, workerParams) {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface WorkerEntryPoint {
+        fun layerRepository(): LayerRepository
+        fun alertPreferencesRepository(): AlertPreferencesRepository
+    }
+
+    override suspend fun doWork(): Result {
+        val entryPoint = EntryPointAccessors.fromApplication(
+            applicationContext,
+            WorkerEntryPoint::class.java,
+        )
+        val prefs = entryPoint.alertPreferencesRepository().preferences.first()
+        val nowMs = System.currentTimeMillis()
+        if (!prefs.dailyDigestEnabled ||
+            AlertEvaluator.isWithinQuietHours(prefs, nowMs, ZoneId.systemDefault()) ||
+            !AlertNotificationHelper.hasNotificationPermission(applicationContext)
+        ) {
+            return Result.success()
+        }
+
+        val cachedFeatures = entryPoint.layerRepository()
+            .observeFeatures(AlertLayer.entries.map { it.id }.toSet())
+            .first()
+        val summary = DailyDigestBuilder.build(
+            features = cachedFeatures,
+            prefs = prefs,
+            nowEpochMs = nowMs,
+        )
+        if (summary.totalMatchingEvents > 0) {
+            AlertNotificationHelper.postDailyDigest(applicationContext, summary)
+        }
+        return Result.success()
+    }
+}

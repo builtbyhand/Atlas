@@ -95,7 +95,7 @@ class AlertEvaluatorTest {
             sampleFeature("dis:s2", AlertLayer.DISASTERS.id, severity = 2),
             sampleFeature("wx:s2", AlertLayer.WEATHER_ALERTS.id, severity = 2),
             sampleFeature("wx:s4", AlertLayer.WEATHER_ALERTS.id, severity = 4),
-            sampleFeature("unknown:s4", "conflict", severity = 4),
+            sampleFeature("unknown:s4", "outages", severity = 4),
         )
 
         val result = AlertEvaluator.filterTriggeredEvents(

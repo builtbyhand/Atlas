@@ -75,9 +75,11 @@ class AlertsViewModelTest {
     private class FakeAlertPreferencesRepository : AlertPreferencesRepository {
         private val prefsFlow = MutableStateFlow(AlertPreferences())
         private val idsFlow = MutableStateFlow<Set<String>>(emptySet())
+        private val viewportFlow = MutableStateFlow<com.mizan.atlas.data.alerts.AlertBoundingBox?>(null)
 
         override val preferences: Flow<AlertPreferences> = prefsFlow
         override val notifiedEventIds: Flow<Set<String>> = idsFlow
+        override val lastMapViewport: Flow<com.mizan.atlas.data.alerts.AlertBoundingBox?> = viewportFlow
 
         override suspend fun setBackgroundChecksEnabled(enabled: Boolean) {
             prefsFlow.value = prefsFlow.value.copy(backgroundChecksEnabled = enabled)
@@ -94,6 +96,33 @@ class AlertsViewModelTest {
                 quietHoursEnabled = enabled,
                 quietStartHourLocal = startHourLocal,
                 quietEndHourLocal = endHourLocal,
+            )
+        }
+
+        override suspend fun togglePresetRegion(regionId: String) {
+            val current = prefsFlow.value.selectedRegionIds
+            prefsFlow.value = prefsFlow.value.copy(
+                selectedRegionIds = if (regionId in current) current - regionId else current + regionId,
+            )
+        }
+
+        override suspend fun setCustomRegion(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox?) {
+            prefsFlow.value = prefsFlow.value.copy(customRegion = bounds)
+        }
+
+        override suspend fun clearAllRegions() {
+            prefsFlow.value = prefsFlow.value.copy(selectedRegionIds = emptySet(), customRegion = null)
+        }
+
+        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox) {
+            viewportFlow.value = bounds
+        }
+
+        override suspend fun setDailyDigest(enabled: Boolean, hourLocal: Int, minuteLocal: Int) {
+            prefsFlow.value = prefsFlow.value.copy(
+                dailyDigestEnabled = enabled,
+                dailyDigestHourLocal = hourLocal,
+                dailyDigestMinuteLocal = minuteLocal,
             )
         }
 

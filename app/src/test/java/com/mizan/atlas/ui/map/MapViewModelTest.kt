@@ -95,6 +95,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             FakeTelemetryStatusRepository(),
             FakeSettingsRepository(),
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -145,6 +146,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             FakeTelemetryStatusRepository(),
             FakeSettingsRepository(),
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -171,6 +173,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             FakeTelemetryStatusRepository(),
             FakeSettingsRepository(),
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -233,6 +236,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             FakeTelemetryStatusRepository(),
             FakeSettingsRepository(),
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -293,6 +297,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             FakeTelemetryStatusRepository(),
             FakeSettingsRepository(),
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             clockFlow,
@@ -321,6 +326,7 @@ class MapViewModelTest {
             FakeMapFilterRepository(),
             telemetry,
             settings,
+            FakeAlertPreferencesRepository(),
             SavedStateHandle(),
             dispatcher,
             flowOf(System.currentTimeMillis()),
@@ -448,5 +454,25 @@ class MapViewModelTest {
             refreshedLayers.add(layer)
             return nextResult
         }
+    }
+
+    private class FakeAlertPreferencesRepository : com.mizan.atlas.data.alerts.AlertPreferencesRepository {
+        private val prefs = MutableStateFlow(com.mizan.atlas.data.alerts.AlertPreferences())
+        private val ids = MutableStateFlow<Set<String>>(emptySet())
+        private val viewport = MutableStateFlow<com.mizan.atlas.data.alerts.AlertBoundingBox?>(null)
+        override val preferences = prefs
+        override val notifiedEventIds = ids
+        override val lastMapViewport = viewport
+        override suspend fun setBackgroundChecksEnabled(enabled: Boolean) = Unit
+        override suspend fun setLayerThreshold(layer: com.mizan.atlas.data.alerts.AlertLayer, threshold: Int) = Unit
+        override suspend fun setQuietHours(enabled: Boolean, startHourLocal: Int, endHourLocal: Int) = Unit
+        override suspend fun togglePresetRegion(regionId: String) = Unit
+        override suspend fun setCustomRegion(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox?) = Unit
+        override suspend fun clearAllRegions() = Unit
+        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox) {
+            viewport.value = bounds
+        }
+        override suspend fun setDailyDigest(enabled: Boolean, hourLocal: Int, minuteLocal: Int) = Unit
+        override suspend fun recordNotifiedIds(newIds: Set<String>) = Unit
     }
 }
