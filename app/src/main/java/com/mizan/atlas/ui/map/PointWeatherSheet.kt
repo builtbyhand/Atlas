@@ -28,12 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.PointWeather
 import com.mizan.atlas.data.model.TsunamiMessageItem
 import com.mizan.atlas.data.model.formatPointTemperature
 import com.mizan.atlas.data.model.formatPointWindSpeed
+import com.mizan.atlas.data.model.formatShortLocalDate
 import com.mizan.atlas.data.model.weatherCodeLabelRes
 import com.mizan.atlas.data.settings.UnitsPreference
 import com.mizan.atlas.ui.theme.AtlasSpacing
@@ -169,10 +173,12 @@ private fun PointWeatherErrorBody(state: PointWeatherUiState.Error, onRetry: () 
 
 @Composable
 private fun PointWeatherSuccessBody(weather: PointWeather, units: UnitsPreference) {
+    val pinDesc = stringResource(R.string.weather_point_pin_desc, weather.latitude, weather.longitude)
     Text(
         text = stringResource(R.string.detail_coordinates_format, weather.latitude, weather.longitude),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { contentDescription = pinDesc },
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -210,7 +216,7 @@ private fun PointWeatherSuccessBody(weather: PointWeather, units: UnitsPreferenc
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = day.date,
+                text = formatShortLocalDate(day.date, includeIso = BuildConfig.DEBUG),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )

@@ -81,8 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.NewsItem
+import com.mizan.atlas.data.model.formatReadableIsoDateTime
 import com.mizan.atlas.data.model.NewsRegion
 import com.mizan.atlas.ui.components.AtlasTopBar
 import com.mizan.atlas.ui.components.StateHost
@@ -442,7 +444,7 @@ private fun NewsItemCard(
                 )
                 Spacer(modifier = Modifier.height(AtlasSpacing.xs))
                 Text(
-                    text = item.publishedAtIso.take(16).replace("T", " "),
+                    text = formatReadableIsoDateTime(item.publishedAtIso, includeIso = BuildConfig.DEBUG),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -538,7 +540,7 @@ private fun NewsDetailPane(
             )
             Spacer(modifier = Modifier.height(AtlasSpacing.xs))
             Text(
-                text = item.publishedAtIso.take(19).replace("T", " "),
+                text = formatReadableIsoDateTime(item.publishedAtIso, includeIso = BuildConfig.DEBUG),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

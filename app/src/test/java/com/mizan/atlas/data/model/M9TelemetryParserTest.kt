@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class M9TelemetryParserTest {
 
@@ -148,5 +149,15 @@ class M9TelemetryParserTest {
         assertEquals("6.2 mph", formatPointWindSpeed(6.2, UnitsPreference.IMPERIAL))
         assertEquals(R.string.weather_code_clear, weatherCodeLabelRes(0))
         assertEquals(R.string.weather_code_rain, weatherCodeLabelRes(61))
+
+        assertEquals("Wed 9 Dec", formatShortLocalDate("2026-12-09", Locale.UK, includeIso = false))
+        assertEquals(
+            "Wed 9 Dec (2026-12-09)",
+            formatShortLocalDate("2026-12-09", Locale.UK, includeIso = true),
+        )
+        assertEquals(
+            "Tue 8 Dec, 04:15 UTC",
+            formatReadableIsoDateTime("2026-12-08T04:15:00Z", Locale.UK, includeIso = false),
+        )
     }
 }

@@ -19,6 +19,8 @@ import org.maplibre.geojson.FeatureCollection
 internal const val MAP_LOG_TAG = "AtlasMap"
 internal const val SOURCE_SELECTED = "atlas-selected-source"
 internal const val LAYER_SELECTED_PULSE = "atlas-selected-pulse"
+internal const val SOURCE_LONG_PRESS_PIN = "atlas-long-press-source"
+internal const val LAYER_LONG_PRESS_PIN = "atlas-long-press-pin"
 private val CLUSTER_TEXT_FONT = arrayOf("Noto Sans Regular")
 
 internal fun sourceId(layer: MapLayer) = "atlas-source-${layer.id}"
@@ -183,6 +185,20 @@ internal fun ensureAllMapLayers(style: Style) {
             PropertyFactory.circleRadius(12f),
         )
         style.addLayer(pulse)
+    }
+
+    if (style.getSource(SOURCE_LONG_PRESS_PIN) == null) {
+        style.addSource(GeoJsonSource(SOURCE_LONG_PRESS_PIN, FeatureCollection.fromFeatures(emptyArray())))
+    }
+    if (style.getLayer(LAYER_LONG_PRESS_PIN) == null) {
+        val pin = CircleLayer(LAYER_LONG_PRESS_PIN, SOURCE_LONG_PRESS_PIN)
+        pin.setProperties(
+            PropertyFactory.circleColor(AtlasColors.DarkPrimary.toArgb()),
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleStrokeColor(Color.WHITE),
+            PropertyFactory.circleStrokeWidth(2.5f),
+        )
+        style.addLayer(pin)
     }
 }
 

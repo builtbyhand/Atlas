@@ -1,5 +1,26 @@
 # Milestone Report
 
+## M9 UI Polish (Locale Dates, Layers Off State, Long-Press Pin & SWPC Key) (2026-12-09)
+
+> **Status:** Implemented, Detekt-clean, unit-tested (`46` tests, `0` failures), and compiled into debug/release APKs; **unverified at runtime on an emulator or physical device**.
+
+### What Was Implemented
+- **Locale-Aware Short Dates (`M9Models.kt`, `PointWeatherSheet.kt`, `AlertsTelemetryCards.kt`, `FeedScreen.kt`, `MarketsScreen.kt`, `MapScreen.kt`):**
+  - Added `formatShortLocalDate` (`"EEE d MMM"`, e.g. `"Wed 9 Dec"`) and `formatReadableIsoDateTime` (`"EEE d MMM, HH:mm 'UTC'"`) using the device locale (`Locale.getDefault()`), appending raw ISO only when `BuildConfig.DEBUG` is true.
+  - Applied across Point Weather daily rows, Space Weather forecast, Tsunami bulletins, News Feed cards/details, Markets delayed banner, and Map `FeatureDetailContent` (`formatEventTimestamp`).
+- **Layers Sheet Status (`MapScreen.kt`, `strings.xml`):**
+  - Disabled layers now display `"Off"` (`R.string.map_layer_off`); `"Not synced"` (`R.string.map_not_synced`) is shown only when an enabled layer has no synced metadata.
+- **Long-Press Pin (`MapLayerStyling.kt`, `MapLibreView.kt`, `MapScreen.kt`, `PointWeatherSheet.kt`):**
+  - Added `SOURCE_LONG_PRESS_PIN` and `LAYER_LONG_PRESS_PIN` (`CircleLayer`) to render a visible accent marker at the long-pressed coordinate and clear it when `PointWeatherUiState` returns to `Hidden`, paired with TalkBack `contentDescription` (`R.string.weather_point_pin_desc`).
+- **Space Weather Key (`AlertsTelemetryCards.kt`, `strings.xml`):**
+  - Added `R.string.alerts_space_weather_key` explaining `Kp` (0–9, 5+ = storm) and `G`/`S`/`R` (0–5) scales.
+
+### Build & Test Output
+- **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`):** `BUILD SUCCESSFUL in 3m 14s`; `tests=46, failures=0, errors=0, skipped=0` (`M9TelemetryParserTest`: `4`).
+- **Unverified at Runtime:** Updated date formatting, `"Off"` vs `"Not synced"` labels, visible long-press MapLibre pin lifecycle, and TalkBack traversal are **unverified at runtime**.
+
+---
+
 ## M9 Conflict (UCDP GED Candidate 26.0.10) & Tsunami "Threat" Fixes (2026-12-08)
 
 > **Status:** Worker deployed (`0c393985-a8b6-4ce6-8bca-6e2c9820abc3`), Worker tests passing (`7` files, `35` tests), Android Detekt/unit-tested/assembled (`46` tests, `0` failures); Android UI remains **unverified at runtime**. M6b (Flights) was not started.

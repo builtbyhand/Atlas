@@ -57,6 +57,7 @@
     <string name="map_legend_severity">Dot fill = severity (S0–S4)</string>
     <string name="map_refreshing">Refreshing…</string>
     <string name="map_not_synced">Not synced</string>
+    <string name="map_layer_off">Off</string>
     <string name="map_reset_north">Reset north</string>
     <string name="map_open_source">Open source event</string>
     <string name="map_conflict_awaiting_access">Conflict layer: awaiting UCDP API access</string>
@@ -167,6 +168,7 @@
     <string name="alerts_scale_g">G%1$d</string>
     <string name="alerts_scale_s">S%1$d</string>
     <string name="alerts_scale_r">R%1$d</string>
+    <string name="alerts_space_weather_key">Kp (0–9): geomagnetic activity (5+ = storm) • G: geomagnetic • S: solar radiation • R: radio blackout (0–5)</string>
     <string name="alerts_tsunami_heading">Tsunami bulletins</string>
     <string name="alerts_tsunami_empty">No active tsunami messages</string>
     <string name="alerts_tsunami_banner">Tsunami %1$s: %2$s</string>
@@ -177,6 +179,7 @@
     <string name="weather_point_feels_like">Feels like %1$s</string>
     <string name="weather_point_humidity">Humidity %1$d%%</string>
     <string name="weather_point_wind">Wind %1$s</string>
+    <string name="weather_point_pin_desc">Selected weather point at %1$.3f, %2$.3f</string>
     <string name="weather_point_attribution">Weather data by Open-Meteo.com (CC BY 4.0)</string>
     <string name="weather_code_clear">Clear</string>
     <string name="weather_code_partly_cloudy">Partly cloudy</string>

@@ -5,6 +5,10 @@ import com.mizan.atlas.R
 import com.mizan.atlas.data.settings.UnitsPreference
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Serializable
@@ -156,4 +160,31 @@ fun weatherCodeLabelRes(code: Int): Int = when (code) {
     71, 73, 75, 77, 85, 86 -> R.string.weather_code_snow
     95, 96, 99 -> R.string.weather_code_thunderstorm
     else -> R.string.weather_code_cloudy
+}
+
+fun formatShortLocalDate(
+    isoDate: String,
+    locale: Locale = Locale.getDefault(),
+    includeIso: Boolean = false,
+): String {
+    val datePart = isoDate.take(10)
+    val formatted = runCatching {
+        val date = LocalDate.parse(datePart)
+        DateTimeFormatter.ofPattern("EEE d MMM", locale).format(date)
+    }.getOrNull() ?: return isoDate
+    return if (includeIso) "$formatted ($datePart)" else formatted
+}
+
+fun formatReadableIsoDateTime(
+    iso: String,
+    locale: Locale = Locale.getDefault(),
+    includeIso: Boolean = false,
+): String {
+    val formatted = runCatching {
+        val instant = Instant.parse(iso)
+        DateTimeFormatter.ofPattern("EEE d MMM, HH:mm 'UTC'", locale)
+            .withZone(ZoneOffset.UTC)
+            .format(instant)
+    }.getOrNull() ?: return formatShortLocalDate(iso, locale, includeIso)
+    return if (includeIso) "$formatted ($iso)" else formatted
 }

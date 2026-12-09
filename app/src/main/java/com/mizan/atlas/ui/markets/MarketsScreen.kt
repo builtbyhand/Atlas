@@ -45,9 +45,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.MarketCategory
 import com.mizan.atlas.data.model.MarketSeries
+import com.mizan.atlas.data.model.formatShortLocalDate
 import com.mizan.atlas.ui.components.AtlasTopBar
 import com.mizan.atlas.ui.components.StateHost
 import com.mizan.atlas.ui.components.UiState
@@ -171,7 +173,7 @@ private fun DelayedNoticeBanner(updatedAt: String?) {
             )
             if (!updatedAt.isNullOrBlank()) {
                 Text(
-                    text = updatedAt.take(10),
+                    text = formatShortLocalDate(updatedAt, includeIso = BuildConfig.DEBUG),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )

@@ -321,6 +321,12 @@ private fun MapCanvasBox(
             onCameraIdle = onCameraIdle,
             onFlyToConsumed = onFlyToConsumed,
             onMapLongClick = onMapLongClick,
+            longPressPin = when (val pw = uiState.pointWeatherState) {
+                is PointWeatherUiState.Loading -> pw.lat to pw.lon
+                is PointWeatherUiState.Success -> pw.weather.latitude to pw.weather.longitude
+                is PointWeatherUiState.Error -> pw.lat to pw.lon
+                PointWeatherUiState.Hidden -> null
+            },
             snapshotRequestToken = snapshotRequestToken,
             onSnapshotCaptured = onSnapshotCaptured,
         )
@@ -671,10 +677,11 @@ private fun LayerSheetContent(
         MapLayer.entries.forEach { layer ->
             val enabled = layer in uiState.enabledLayers
             val meta = uiState.layerMeta[layer.id]
-            val supporting = if (enabled && meta != null) {
-                "${meta.count} · ${localizedFreshnessLabel(meta.updatedAtEpochMs)}"
-            } else {
-                stringResource(R.string.map_not_synced)
+            val supporting = when {
+                !enabled -> stringResource(R.string.map_layer_off)
+                meta != null && meta.updatedAtEpochMs > 0L ->
+                    "${meta.count} · ${localizedFreshnessLabel(meta.updatedAtEpochMs)}"
+                else -> stringResource(R.string.map_not_synced)
             }
             ListItem(
                 headlineContent = { Text(text = stringResource(layer.labelRes)) },
@@ -922,7 +929,7 @@ fun FeatureDetailContent(
         )
         DetailRow(
             label = stringResource(R.string.detail_time_utc),
-            value = feature.timeIso.ifBlank { unknown },
+            value = formatEventTimestamp(feature.timeEpochMs, feature.timeIso).ifBlank { unknown },
         )
         DetailRow(label = stringResource(R.string.detail_source), value = feature.source)
 

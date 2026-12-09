@@ -72,6 +72,7 @@ fun MapLibreView(
     modifier: Modifier = Modifier,
     onClusterMembersClick: (List<String>) -> Unit = {},
     onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
+    longPressPin: Pair<Double, Double>? = null,
     snapshotRequestToken: Int = 0,
     onSnapshotCaptured: (Bitmap) -> Unit = {},
 ) {
@@ -115,6 +116,7 @@ fun MapLibreView(
         enabledLayers = enabledLayers,
         features = features,
         selectedFeature = selectedFeature,
+        longPressPin = longPressPin,
         reducedMotion = reducedMotion,
     )
 
@@ -320,6 +322,7 @@ private fun MapLibreSourceEffects(
     enabledLayers: Set<MapLayer>,
     features: List<MapFeature>,
     selectedFeature: MapFeature?,
+    longPressPin: Pair<Double, Double>?,
     reducedMotion: Boolean,
 ) {
     var previousEnabled by remember { mutableStateOf<Set<MapLayer>>(emptySet()) }
@@ -394,6 +397,19 @@ private fun MapLibreSourceEffects(
         selectedFeature = selectedFeature,
         reducedMotion = reducedMotion,
     )
+
+    LaunchedEffect(loadedStyle, longPressPin) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val source = style.getSourceAs<GeoJsonSource>(SOURCE_LONG_PRESS_PIN) ?: return@LaunchedEffect
+        val collection = if (longPressPin != null) {
+            FeatureCollection.fromFeatures(
+                arrayOf(Feature.fromGeometry(Point.fromLngLat(longPressPin.second, longPressPin.first))),
+            )
+        } else {
+            FeatureCollection.fromFeatures(emptyArray())
+        }
+        source.setGeoJson(collection)
+    }
 }
 
 @Composable

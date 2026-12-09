@@ -23,10 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.R
 import com.mizan.atlas.data.model.SpaceWeatherScale
 import com.mizan.atlas.data.model.SpaceWeatherStatus
 import com.mizan.atlas.data.model.TsunamiStatus
+import com.mizan.atlas.data.model.formatReadableIsoDateTime
+import com.mizan.atlas.data.model.formatShortLocalDate
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 
@@ -92,12 +95,18 @@ internal fun SpaceWeatherCard(
                 }
                 val day = spaceWeather.forecast.days.firstOrNull()
                 if (day != null) {
+                    val dateLabel = formatShortLocalDate(day.date, includeIso = BuildConfig.DEBUG)
                     Text(
-                        text = "${day.date}: G${day.gScale} (${day.gText}) • R1–R2 ${day.rMinorProb ?: 0}%",
+                        text = "$dateLabel: G${day.gScale} (${day.gText}) • R1–R2 ${day.rMinorProb ?: 0}%",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Text(
+                    text = stringResource(R.string.alerts_space_weather_key),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -164,8 +173,12 @@ internal fun TsunamiStatusCard(
                                 text = "${msg.type} • ${msg.region}",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            val formattedTime = formatReadableIsoDateTime(
+                                iso = msg.time,
+                                includeIso = BuildConfig.DEBUG,
+                            )
                             Text(
-                                text = "${msg.center} • ${msg.time.take(16)}",
+                                text = "${msg.center} • $formattedTime",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
