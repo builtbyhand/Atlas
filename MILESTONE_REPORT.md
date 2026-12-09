@@ -1,5 +1,26 @@
 # Milestone Report
 
+## M6b + M6c Flights (Fixture-Only Build, Kill Switch & ODbL Attribution) (2026-12-09)
+
+- **Key Limit & Safety Policy**:
+  - `ADSB_LOL_API_KEY` usage page showed `30s: 20`, `1m: 120`, `1h: 300`, **`1d: 1`** (1/1 used by the verification spike; repeated 429s risk key revocation).
+  - Updated [M6_PLAN.md](M6_PLAN.md) and [DECISIONS.md](DECISIONS.md) with the real `1d: 1` unapproved limit vs `1,000/day` target Adhoc tier, `FLIGHTS_ENABLED = "false"` kill switch, and `429 Retry-After` cooldown rules.
+  - **Zero live calls** were made to `adsb.lol` after the initial spike, and **no Worker that calls `adsb.lol` was deployed**.
+  - **Fixture note**: No raw `adsb.lol` aircraft JSON was saved from the earlier keyless spike (only summary metadata: `status: 200`, `count: 27`), so `fixtures/adsb_lol_sample.json` is a synthetic fixture modeled on `adsb.lol` v2 `/v2/lat/{lat}/lon/{lon}/dist/{dist}` plus edge cases (`"ground"` altitude, missing callsign, invalid coordinates, >250 cap).
+- **M6b Worker (`worker/src/flights.ts`, `worker/src/index.ts`, `worker/wrangler.toml`, `openapi.yaml`)**:
+  - Removed `/v1/flights/spike`, `worker/src/flightsSpike.ts`, and `worker/test/flightsSpike.test.ts`.
+  - Added `[vars] FLIGHTS_ENABLED = "false"` kill switch in `worker/wrangler.toml` (`GET /v1/flights` returns `503 flights_unavailable` with zero upstream calls while `FLIGHTS_ENABLED !== "true"`).
+  - Implemented `GET /v1/flights?lat=&lon=&radiusNm=` with `1.0°` grid + `25 nm` quantization, `25 s` `caches.default` TTL, `5 s` `AbortSignal.timeout(5000)`, `x-api-key` header (never exposed), compact schema (`id`, `lat`, `lon`, `heading`, `speedKt`, `altitudeFt`, `callsign`) capped at `250`, `429 Retry-After` cooldown (never retries in a loop), and zero KV/Room writes.
+  - Added `"Contains information from adsb.lol, which is made available under the ODbL."` to `ATTRIBUTION.md` and `strings.xml` / `SettingsScreen.kt`.
+- **M6c Android (`FlightModels.kt`, `AtlasApiClient.kt`, `TelemetryStatusRepository.kt`, `MapViewModel.kt`, `MapLayerStyling.kt`, `MapLibreView.kt`, `MapScreen.kt`, `MapPanelActions.kt`, `ic_aircraft.xml`)**:
+  - Added `MapLayer.FLIGHTS` (amber-gold `ic_aircraft` vector `SymbolLayer` rotated by `heading`, no clustering, no Room persistence).
+  - Enforced `zoom >= 5.0` gate (`"Zoom in to see flights"`), `500 ms` viewport debounce + in-flight request cancellation, `60 s` static poll (single fetch in Data Saver), `FlightSessionBudget` (`60/hr`, `240/day` + `429 Retry-After` cooldown), and `"Flights paused (limit reached)"` / `"Flights unavailable"` banners with `Retry`.
+- **Verification**:
+  - **Worker (`cd worker && npm run typecheck && npm test`)**: `Test Files 7 passed (7)`, `Tests 38 passed (38)` (mocked/fixture-only `worker/test/flights.test.ts` + contract test in `manifest.contract.test.ts`).
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 1s`; JUnit XML `total=49, passed=49, skipped=0, failures=0, errors=0` (includes `FlightModelsTest`).
+- **Unverified Because Live Data Wasn't Available**:
+  - Live `adsb.lol` response schema/headers from `GET /v1/flights`, live Worker `cpuTimeMs` under `GET /v1/flights`, live `429 Retry-After` cooldown behavior, and Android MapLibre runtime rendering of `ic_aircraft` / `FLIGHTS` layer on device/emulator are unverified.
+
 ## EONET Staleness Filtering & "Last NASA update" Detail Row (2026-12-09)
 
 - **Scope & Behaviour**:

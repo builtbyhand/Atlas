@@ -357,6 +357,13 @@ class MapViewModelTest {
         override suspend fun fetchTsunami(): Result<TsunamiStatus> =
             Result.success(TsunamiStatus())
 
+        override suspend fun fetchFlights(
+            lat: Double,
+            lon: Double,
+            radiusNm: Int,
+        ): com.mizan.atlas.data.model.FlightsFetchResult =
+            com.mizan.atlas.data.model.FlightsFetchResult.Unavailable("Flights unavailable")
+
         override suspend fun fetchPointWeather(
             lat: Double,
             lon: Double,

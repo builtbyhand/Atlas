@@ -9,6 +9,9 @@ enabled = true
 binding = "ATLAS_KV"
 id = "8741aa3920004b1d83553271ba0a5c35"
 
+[vars]
+FLIGHTS_ENABLED = "false"
+
 [triggers]
 crons = [
   "*/15 * * * *",

@@ -164,6 +164,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/flights:
+    get:
+      operationId: getFlights
+      summary: Fetch viewport-quantized live aircraft positions from adsb.lol (when enabled)
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lon
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radiusNm
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 10
+            maximum: 250
+            default: 100
+      responses:
+        "200":
+          description: Compact aircraft list (capped at 250) with ODbL attribution
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlightsResponse"
+        "400":
+          description: Invalid coordinates or radius
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Upstream rate limit active; respect Retry-After cooldown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlightsDegradedResponse"
+        "503":
+          description: Flights layer unavailable (kill switch off or upstream error)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlightsDegradedResponse"
   /v1/devices:
     post:
       operationId: registerDevice
@@ -546,3 +598,58 @@ components:
                 nullable: true
               weatherCode:
                 type: integer
+    CompactFlight:
+      type: object
+      required: [id, lat, lon, heading, speedKt, altitudeFt, callsign]
+      properties:
+        id:
+          type: string
+        lat:
+          type: number
+        lon:
+          type: number
+        heading:
+          type: number
+          nullable: true
+        speedKt:
+          type: number
+          nullable: true
+        altitudeFt:
+          type: integer
+          nullable: true
+        callsign:
+          type: string
+          nullable: true
+    FlightsResponse:
+      type: object
+      required: [updatedAt, source, attribution, count, truncated, flights]
+      properties:
+        updatedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+        attribution:
+          type: string
+        count:
+          type: integer
+        truncated:
+          type: boolean
+        flights:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompactFlight"
+    FlightsDegradedResponse:
+      type: object
+      required: [error, message, retryAfterSeconds, degraded]
+      properties:
+        error:
+          type: string
+          enum: [flights_unavailable, rate_limited, upstream_error]
+        message:
+          type: string
+        retryAfterSeconds:
+          type: integer
+          nullable: true
+        degraded:
+          type: boolean

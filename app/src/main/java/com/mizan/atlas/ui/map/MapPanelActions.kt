@@ -1,7 +1,14 @@
 package com.mizan.atlas.ui.map
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import com.mizan.atlas.data.model.FlightsLayerStatus
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.FilterList
@@ -49,6 +56,7 @@ data class MapPanelActions(
     val onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
     val onRetryPointWeather: () -> Unit = {},
     val onClosePointWeather: () -> Unit = {},
+    val onRetryFlights: () -> Unit = {},
 )
 
 @Composable
@@ -129,7 +137,18 @@ internal fun MapActionsButton(
     }
 }
 
-internal fun handleMapKeyEvent(
+private val KEY_TO_LAYER: Map<Key, MapLayer> = mapOf(
+    Key.One to MapLayer.EARTHQUAKES,
+    Key.Two to MapLayer.WILDFIRES,
+    Key.Three to MapLayer.DISASTERS,
+    Key.Four to MapLayer.WEATHER_ALERTS,
+    Key.Five to MapLayer.CONFLICT,
+    Key.Six to MapLayer.OUTAGES,
+    Key.Seven to MapLayer.EONET,
+    Key.Eight to MapLayer.FLIGHTS,
+)
+
+fun handleMapKeyEvent(
     event: KeyEvent,
     isLayerSheetOpen: Boolean,
     onToggleLayer: (MapLayer) -> Unit,
@@ -139,20 +158,80 @@ internal fun handleMapKeyEvent(
     onRefresh: () -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyUp) return false
-    return when (event.key) {
-        Key.One -> { onToggleLayer(MapLayer.EARTHQUAKES); true }
-        Key.Two -> { onToggleLayer(MapLayer.WILDFIRES); true }
-        Key.Three -> { onToggleLayer(MapLayer.DISASTERS); true }
-        Key.Four -> { onToggleLayer(MapLayer.WEATHER_ALERTS); true }
-        Key.Five -> { onToggleLayer(MapLayer.CONFLICT); true }
-        Key.Six -> { onToggleLayer(MapLayer.OUTAGES); true }
-        Key.Seven -> { onToggleLayer(MapLayer.EONET); true }
-        Key.L -> {
+    val mappedLayer = KEY_TO_LAYER[event.key]
+    return when {
+        mappedLayer != null -> {
+            onToggleLayer(mappedLayer)
+            true
+        }
+        event.key == Key.L -> {
             if (isLayerSheetOpen) onCloseLayerSheet() else onOpenLayerSheet()
             true
         }
-        Key.G -> { onToggleLegend(); true }
-        Key.R -> { onRefresh(); true }
+        event.key == Key.G -> { onToggleLegend(); true }
+        event.key == Key.R -> { onRefresh(); true }
         else -> false
+    }
+}
+
+@Composable
+internal fun MapStatusBanners(
+    uiState: MapUiState,
+    onRetryFlights: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val conflictAwaitingAccess = MapLayer.CONFLICT in uiState.enabledLayers &&
+        uiState.features.none { it.layer == MapLayer.CONFLICT.id }
+    val flightsStatus = uiState.flightsStatus
+    val flightsBannerText = when (flightsStatus) {
+        FlightsLayerStatus.ZoomInRequired -> stringResource(R.string.map_flights_zoom_in)
+        is FlightsLayerStatus.PausedLimitReached -> stringResource(R.string.map_flights_paused)
+        FlightsLayerStatus.Unavailable -> stringResource(R.string.map_flights_unavailable)
+        else -> null
+    }
+    val showFlightsRetry = flightsStatus is FlightsLayerStatus.PausedLimitReached ||
+        flightsStatus is FlightsLayerStatus.Unavailable
+    if (!conflictAwaitingAccess && flightsBannerText == null) return
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+        modifier = modifier,
+    ) {
+        if (flightsBannerText != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+                    modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xxs),
+                ) {
+                    Text(
+                        text = flightsBannerText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    if (showFlightsRetry) {
+                        TextButton(onClick = onRetryFlights) {
+                            Text(text = stringResource(R.string.map_flights_retry))
+                        }
+                    }
+                }
+            }
+        }
+        if (conflictAwaitingAccess) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Text(
+                    text = stringResource(R.string.map_conflict_awaiting_access),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
+                )
+            }
+        }
     }
 }

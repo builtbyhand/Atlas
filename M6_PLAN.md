@@ -6,7 +6,8 @@
 
 ## 1. Scope Decisions
 - **Ships:** **Skipped** (`aisstream.io` disabled new signups/keys and shuts down permanently on December 31, 2026 UTC).
-- **Flights:** **`adsb.lol`** (`api.adsb.lol`, ODbL 1.0) with **`ADSB_LOL_API_KEY`** (adhoc tier `1,000 req/day` via `https://www.adsb.lol/mmb`).
+- **Flights:** **`adsb.lol`** (`api.adsb.lol`, ODbL) with **`ADSB_LOL_API_KEY`** (`https://www.adsb.lol/mmb`).
+  - **Current key status:** The key's usage page shows **`30s: 20`, `1m: 120`, `1h: 300`, `1d: 1`** (1/1 daily request used by M6a spike; pending quota approval). Repeated rate-limit hits can revoke a free key, so **`FLIGHTS_ENABLED` is `"false"` by default** (kill switch) and **zero live requests** are made until the daily limit is raised.
   - **OpenSky removed:** Returned `HTTP 522` (`19,571 ms` timeout) from the deployed Cloudflare Worker.
   - **`airplanes.live` rejected as free fallback:** Live spike from the deployed Worker returned `HTTP 403` (`{"error": "Please visit https://airplanes.live/api-plans"}`, `48 ms`); `airplanes.live` requires a paid API plan (starting at `$25/mo` non-commercial / `$125/mo` commercial).
   - **Timeouts:** All outbound provider calls enforce a `5 s` timeout (`AbortSignal.timeout(5000)`).
@@ -14,29 +15,27 @@
 
 ---
 
-## 2. Explicit Quota Math (1-Hour & Daily Sessions + Shared Egress IP)
+## 2. Explicit Quota Math (1-Hour & Daily Sessions + Real Key Limits)
 
-### Upstream Limits
-- **adsb.lol:**
-  - Keyless: **500 req/day per IP** *(shared Cloudflare Worker egress IP means other Cloudflare Workers hitting `api.adsb.lol` from the same POP share that 500/day IP bucket!)*.
-  - Free Adhoc Key: **1,000 req/day** (`x-api-key`).
-  - Feeder Key: **7,200 req/day** (`2 GB/day`).
-- **OpenSky Network:**
-  - Anonymous: **400 credits/day** (also vulnerable to shared cloud egress IP throttling/blocking).
-  - Registered OAuth2 Client (`OPENSKY_CLIENT_ID` + `OPENSKY_CLIENT_SECRET`): **4,000 credits/day**.
-  - Cost per viewport query: `1` credit (`≤25°²`), `2` credits (`25–100°²`), `3` credits (`100–400°²`), `4` credits (`>400°²`).
+### Upstream Limits (`adsb.lol`)
+- **Unapproved / Current Key (`1d: 1`):** `30s: 20`, `1m: 120`, `1h: 300`, **`1d: 1`**. Live polling is **disabled** (`FLIGHTS_ENABLED = "false"` -> `503 flights_unavailable` with 0 upstream calls).
+- **Keyless (for reference):** **500 req/day per IP** *(shared Cloudflare Worker egress IP means other Cloudflare Workers hitting `api.adsb.lol` from the same POP share that 500/day IP bucket!)*.
+- **Approved Free Adhoc Key (target once approved):** **1,000 req/day** (`x-api-key`), `30s: 20`, `1m: 120`, `1h: 300`.
+- **Feeder Key:** **7,200 req/day** (`2 GB/day`).
 
-### Atlas Session Math (`45–60 s` default poll, `30 s` hard floor)
+### Atlas Session Math Once Approved (`45–60 s` default poll, `30 s` hard floor)
 - **Normal `60 s` poll (recommended default):**
-  - **1-hour continuous active map session (zoom ≥ 5):** `60` polls/hour → **60 requests** (if single user & cache miss every time; fewer with 20–30s edge cache hits).
-  - **At `45 s` poll:** `80` requests/hour.
-  - **At `30 s` minimum poll:** `120` requests/hour.
-  - **Daily (`8 hours` active viewing at `60 s`):** `480` requests/day — **96%** of `adsb.lol`'s `500/day` keyless IP limit (or **100%+** if Cloudflare egress IPs are shared!).
+  - **1-hour continuous active map session (zoom ≥ 5):** `60` polls/hour → **60 requests** (20% of `300/hr` burst cap; fewer with `25 s` edge cache hits on `1.0°` grid cells).
+  - **At `45 s` poll:** `80` requests/hour (27% of `300/hr`).
+  - **At `30 s` minimum poll:** `120` requests/hour (40% of `300/hr`).
+  - **Daily (`8 hours` active viewing at `60 s`):** `480` requests/day (**48%** of `1,000/day` Adhoc limit; exceeds `1/day` while unapproved).
 - **Mitigations:**
-  1. **App Session Budget:** Enforce a client-side session/daily flight request budget (e.g., max `60` polls/hour and `240` polls/day per device by default, plus `429` circuit breaker). When exhausted or `HTTP 429` is returned, pause polling and show **`"Flights paused (limit reached)"`** in the Map overlay with a manual retry/resume once cooldown expires.
-  2. **Zoom ≥ 5 Gate:** Flights are **not** fetched or rendered below zoom `5.0`; instead, show **`"Zoom in to see flights"`** when `MapLayer.FLIGHTS` is enabled at `zoom < 5.0`.
-  3. **Viewport Debounce + Cancellation:** Debounce camera idle/pan by `500 ms` and cancel any in-flight `GET /v1/flights` request when the viewport changes or `MapScreen` stops.
-  4. **Edge Cache (`caches.default`, 25–30 s TTL):** Quantized `1.0°` grid cells absorb rapid pans/re-visits with 0 upstream calls.
+  1. **Worker Kill Switch (`FLIGHTS_ENABLED`):** `[vars] FLIGHTS_ENABLED = "false"` in `worker/wrangler.toml` immediately returns `503 flights_unavailable` with **0** upstream calls while unapproved or during incidents.
+  2. **`429 Retry-After` Cooldown (No Retries):** Worker reads `Retry-After` on `HTTP 429`, caches a cooldown marker, and immediately returns `429` (`"Flights paused (limit reached)"`) without retrying in a loop.
+  3. **App Session Budget:** Client-side budget (`60` polls/hour, `240` polls/day default per device) + `429`/`503` handling showing `"Flights paused (limit reached)"` or `"Flights unavailable"`.
+  4. **Zoom ≥ 5 Gate:** Flights are **not** fetched or rendered below zoom `5.0`; instead, show `"Zoom in to see flights"` when `MapLayer.FLIGHTS` is enabled at `zoom < 5.0`.
+  5. **Viewport Debounce + Cancellation:** Debounce camera idle/pan by `500 ms` and cancel any in-flight `GET /v1/flights` request when the viewport changes or `MapScreen` stops.
+  6. **Edge Cache (`caches.default`, `25 s` TTL):** Quantized `1.0°` grid cells + `25 nm` radius steps absorb rapid pans/re-visits with 0 upstream calls.
 
 ---
 

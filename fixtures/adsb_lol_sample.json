@@ -1,0 +1,41 @@
+{
+  "msg": "No error",
+  "now": 1765255792792,
+  "total": 4,
+  "ctime": 1765255792790,
+  "ptime": 13,
+  "ac": [
+    {
+      "hex": "40779a",
+      "flight": "BAW117  ",
+      "alt_baro": 34000,
+      "alt_geom": 34250,
+      "gs": 468.2,
+      "track": 284.5,
+      "lat": 51.4712,
+      "lon": -0.4521,
+      "category": "A5"
+    },
+    {
+      "hex": "4ca8b2",
+      "flight": "RYR442 ",
+      "alt_baro": 18250,
+      "gs": 372.0,
+      "track": 112.0,
+      "lat": 51.8810,
+      "lon": 0.2350
+    },
+    {
+      "hex": "406a11",
+      "alt_baro": "ground",
+      "gs": 14.5,
+      "true_heading": 90.0,
+      "lat": 51.4700,
+      "lon": -0.4600
+    },
+    {
+      "hex": "invalid_coords",
+      "flight": "NO_POS"
+    }
+  ]
+}

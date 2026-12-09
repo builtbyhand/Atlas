@@ -34,7 +34,16 @@ import {
   type StoredNewsRecord,
 } from "./news";
 import { buildIodaAlertsUrl, normalizeIodaAlerts } from "./outages";
-import { runFlightsSpike } from "./flightsSpike";
+import {
+  buildAdsbLolFlightsUrl,
+  FLIGHTS_EDGE_CACHE_TTL_SECONDS,
+  FLIGHTS_OUTBOUND_TIMEOUT_MS,
+  type FlightsDegradedResponse,
+  isFlightsEnabled,
+  normalizeAdsbLolFlights,
+  parseRetryAfterSeconds,
+  quantizeFlightsQuery,
+} from "./flights";
 import {
   normalizeSpaceWeather,
   type SpaceWeatherResponse,
@@ -96,7 +105,13 @@ export interface Env {
   NASA_FIRMS_MAP_KEY?: string;
   UCDP_ACCESS_TOKEN?: string;
   ADSB_LOL_API_KEY?: string;
-  FLIGHTS_SPIKE_SECRET?: string;
+  FLIGHTS_ENABLED?: string;
+}
+
+let flightsCooldownUntilMs = 0;
+
+export function resetFlightsCooldownForTests(): void {
+  flightsCooldownUntilMs = 0;
 }
 
 const USGS_ALL_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson";
@@ -937,37 +952,146 @@ export default {
       }
     }
 
-    if (request.method === "GET" && url.pathname === "/v1/flights/spike") {
-      const expectedSecret = env.FLIGHTS_SPIKE_SECRET?.trim();
-      const providedSecret = request.headers.get("x-atlas-spike-secret")?.trim();
-      if (!expectedSecret || providedSecret !== expectedSecret) {
-        return jsonResponse({ error: "unauthorized", message: "Missing or invalid spike secret" }, 401);
-      }
-      const lat = Number(url.searchParams.get("lat") ?? "51.5");
-      const lon = Number(url.searchParams.get("lon") ?? "-0.1");
-      const rawDist = Number(url.searchParams.get("distNm") ?? "100");
-      const distNm = Number.isFinite(rawDist) ? Math.min(Math.max(rawDist, 10), 250) : 100;
-      if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-        return jsonResponse({ error: "invalid_coords", message: "lat/lon out of range" }, 400);
+    if (request.method === "GET" && url.pathname === "/v1/flights") {
+      if (!isFlightsEnabled(env)) {
+        const degraded: FlightsDegradedResponse = {
+          error: "flights_unavailable",
+          message: "Flights unavailable",
+          retryAfterSeconds: null,
+          degraded: true,
+        };
+        return jsonResponse(degraded, 503, { "cache-control": "no-store" });
       }
 
+      const lat = Number(url.searchParams.get("lat"));
+      const lon = Number(url.searchParams.get("lon"));
+      const rawRadius = Number(url.searchParams.get("radiusNm") ?? "100");
+      if (
+        !Number.isFinite(lat) ||
+        lat < -90 ||
+        lat > 90 ||
+        !Number.isFinite(lon) ||
+        lon < -180 ||
+        lon > 180 ||
+        !Number.isFinite(rawRadius) ||
+        rawRadius <= 0
+      ) {
+        return jsonResponse({ error: "invalid_coords", message: "lat/lon/radiusNm out of range" }, 400);
+      }
+
+      const nowMs = Date.now();
       const cache = typeof caches !== "undefined" ? caches.default : null;
-      const cacheKeyUrl = new URL(url.origin + "/v1/flights/spike");
-      cacheKeyUrl.searchParams.set("lat", lat.toFixed(1));
-      cacheKeyUrl.searchParams.set("lon", lon.toFixed(1));
-      cacheKeyUrl.searchParams.set("distNm", String(Math.round(distNm)));
+      const cooldownKey = new Request(url.origin + "/_internal/flights-cooldown", { method: "GET" });
+      let activeCooldownUntil = flightsCooldownUntilMs;
+      if (activeCooldownUntil <= nowMs && cache) {
+        const cachedCooldown = await cache.match(cooldownKey);
+        if (cachedCooldown) {
+          const until = Number(await cachedCooldown.text());
+          if (Number.isFinite(until) && until > nowMs) {
+            activeCooldownUntil = until;
+            flightsCooldownUntilMs = until;
+          }
+        }
+      }
+      if (activeCooldownUntil > nowMs) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((activeCooldownUntil - nowMs) / 1000));
+        const degraded: FlightsDegradedResponse = {
+          error: "rate_limited",
+          message: "Flights paused (limit reached)",
+          retryAfterSeconds,
+          degraded: true,
+        };
+        return jsonResponse(degraded, 429, {
+          "cache-control": "no-store",
+          "retry-after": String(retryAfterSeconds),
+        });
+      }
+
+      const q = quantizeFlightsQuery(lat, lon, rawRadius);
+      const cacheKeyUrl = new URL(url.origin + "/v1/flights");
+      cacheKeyUrl.searchParams.set("lat", q.lat.toFixed(1));
+      cacheKeyUrl.searchParams.set("lon", q.lon.toFixed(1));
+      cacheKeyUrl.searchParams.set("radiusNm", String(q.radiusNm));
       const cacheKey = new Request(cacheKeyUrl.toString(), { method: "GET" });
       const cached = cache ? await cache.match(cacheKey) : undefined;
       if (cached) {
         return cached;
       }
 
-      const report = await runFlightsSpike(lat, lon, distNm, env, fetch, USER_AGENT);
-      const response = jsonResponse(report, 200, { "cache-control": "public, max-age=30" });
-      if (cache) {
-        await cache.put(cacheKey, response.clone());
+      const apiKey = env.ADSB_LOL_API_KEY?.trim();
+      if (!apiKey) {
+        const degraded: FlightsDegradedResponse = {
+          error: "flights_unavailable",
+          message: "Flights unavailable",
+          retryAfterSeconds: null,
+          degraded: true,
+        };
+        return jsonResponse(degraded, 503, { "cache-control": "no-store" });
       }
-      return response;
+
+      try {
+        const upstreamRes = await fetch(buildAdsbLolFlightsUrl(q.lat, q.lon, q.radiusNm), {
+          headers: {
+            "user-agent": USER_AGENT,
+            accept: "application/json",
+            "x-api-key": apiKey,
+          },
+          signal: AbortSignal.timeout(FLIGHTS_OUTBOUND_TIMEOUT_MS),
+        });
+
+        if (upstreamRes.status === 429) {
+          const retryAfterSeconds = parseRetryAfterSeconds(upstreamRes.headers.get("retry-after"), nowMs);
+          flightsCooldownUntilMs = nowMs + retryAfterSeconds * 1000;
+          if (cache) {
+            await cache.put(
+              cooldownKey,
+              new Response(String(flightsCooldownUntilMs), {
+                status: 200,
+                headers: { "cache-control": `public, max-age=${retryAfterSeconds}` },
+              }),
+            );
+          }
+          const degraded: FlightsDegradedResponse = {
+            error: "rate_limited",
+            message: "Flights paused (limit reached)",
+            retryAfterSeconds,
+            degraded: true,
+          };
+          return jsonResponse(degraded, 429, {
+            "cache-control": "no-store",
+            "retry-after": String(retryAfterSeconds),
+          });
+        }
+
+        if (!upstreamRes.ok) {
+          const degraded: FlightsDegradedResponse = {
+            error: "upstream_error",
+            message: "Flights unavailable",
+            retryAfterSeconds: null,
+            degraded: true,
+          };
+          return jsonResponse(degraded, 503, { "cache-control": "no-store" });
+        }
+
+        const payload = (await upstreamRes.json()) as unknown;
+        const body = normalizeAdsbLolFlights(payload, new Date(nowMs).toISOString());
+        const response = jsonResponse(body, 200, {
+          "cache-control": `public, max-age=${FLIGHTS_EDGE_CACHE_TTL_SECONDS}`,
+        });
+        if (cache) {
+          await cache.put(cacheKey, response.clone());
+        }
+        return response;
+      } catch (error) {
+        console.error("[flights] upstream fetch failed", error);
+        const degraded: FlightsDegradedResponse = {
+          error: "upstream_error",
+          message: "Flights unavailable",
+          retryAfterSeconds: null,
+          degraded: true,
+        };
+        return jsonResponse(degraded, 503, { "cache-control": "no-store" });
+      }
     }
 
     if (request.method === "GET" && url.pathname === "/v1/news") {

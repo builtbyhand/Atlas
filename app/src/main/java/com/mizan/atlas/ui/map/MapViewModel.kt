@@ -11,9 +11,14 @@ import com.mizan.atlas.data.map.MapFilterPreferences
 import com.mizan.atlas.data.map.MapFilterRepository
 import com.mizan.atlas.data.map.filterMapFeatures
 import com.mizan.atlas.data.map.queryVisibleEvents
+import com.mizan.atlas.data.model.CompactFlight
+import com.mizan.atlas.data.model.FlightSessionBudget
+import com.mizan.atlas.data.model.FlightsFetchResult
+import com.mizan.atlas.data.model.FlightsLayerStatus
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.model.TsunamiMessageItem
 import com.mizan.atlas.data.model.classifyMapLongPress
+import com.mizan.atlas.data.model.toDetailFeature
 import com.mizan.atlas.data.repository.LayerMetaSnapshot
 import com.mizan.atlas.data.repository.LayerRepository
 import com.mizan.atlas.data.repository.RefreshResult
@@ -22,8 +27,10 @@ import com.mizan.atlas.data.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +56,7 @@ enum class MapLayer(val id: String, @StringRes val labelRes: Int) {
     CONFLICT("conflict", R.string.layer_conflict),
     OUTAGES("outages", R.string.layer_outages),
     EONET("eonet", R.string.layer_eonet),
+    FLIGHTS("flights", R.string.layer_flights),
 }
 
 enum class MapPanel {
@@ -93,6 +101,8 @@ data class MapUiState(
     val cameraState: CameraState = CameraState(),
     val pointWeatherState: PointWeatherUiState = PointWeatherUiState.Hidden,
     val tsunamiMessages: List<TsunamiMessageItem> = emptyList(),
+    val flights: List<CompactFlight> = emptyList(),
+    val flightsStatus: FlightsLayerStatus = FlightsLayerStatus.Hidden,
 ) {
     val latestUpdatedAtEpochMs: Long?
         get() = enabledLayers
@@ -127,6 +137,9 @@ private data class MapControlState(
     val pointWeatherState: PointWeatherUiState = PointWeatherUiState.Hidden,
     val lastPointWeatherTarget: Pair<Double, Double>? = null,
     val tsunamiMessages: List<TsunamiMessageItem> = emptyList(),
+    val flights: List<CompactFlight> = emptyList(),
+    val flightsUpdatedAtIso: String = "",
+    val flightsStatus: FlightsLayerStatus = FlightsLayerStatus.Hidden,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -142,10 +155,12 @@ class MapViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val controls = MutableStateFlow(MapControlState())
-    private val cameraFlow = MutableStateFlow(readSavedCamera())
+    private val cameraFlow = MutableStateFlow(savedStateHandle.readSavedCamera())
+    private val flightBudget = FlightSessionBudget()
+    private var flightsJob: Job? = null
 
     private val featuresFlow = controls
-        .map { state -> state.enabledLayers.map { it.id }.toSet() }
+        .map { state -> state.enabledLayers.filter { it != MapLayer.FLIGHTS }.map { it.id }.toSet() }
         .distinctUntilChanged()
         .flatMapLatest { activeIds -> repository.observeFeatures(activeIds) }
 
@@ -208,6 +223,8 @@ class MapViewModel @Inject constructor(
             cameraState = camera,
             pointWeatherState = control.pointWeatherState,
             tsunamiMessages = control.tsunamiMessages,
+            flights = control.flights,
+            flightsStatus = control.flightsStatus,
         )
     }
         .flowOn(computeDispatcher)
@@ -241,7 +258,14 @@ class MapViewModel @Inject constructor(
             )
         }
         if (!wasEnabled) {
-            refreshLayer(layer)
+            if (layer == MapLayer.FLIGHTS) {
+                refreshFlights(immediate = true)
+            } else {
+                refreshLayer(layer)
+            }
+        } else if (layer == MapLayer.FLIGHTS) {
+            flightsJob?.cancel()
+            controls.update { it.copy(flights = emptyList(), flightsStatus = FlightsLayerStatus.Hidden) }
         }
     }
 
@@ -336,7 +360,14 @@ class MapViewModel @Inject constructor(
     }
 
     fun selectFeature(featureId: String) {
-        val feature = uiState.value.features.firstOrNull { it.id == featureId } ?: return
+        val state = controls.value
+        val isFlight = featureId.startsWith("flight:")
+        val feature = if (isFlight) {
+            state.flights.firstOrNull { it.id == featureId.removePrefix("flight:") }
+                ?.toDetailFeature(state.flightsUpdatedAtIso)
+        } else {
+            uiState.value.features.firstOrNull { it.id == featureId }
+        } ?: return
         controls.update {
             it.copy(
                 selectedFeature = feature,
@@ -345,7 +376,7 @@ class MapViewModel @Inject constructor(
                 isFilterSheetOpen = false,
                 isEventListOpen = false,
                 pointWeatherState = PointWeatherUiState.Hidden,
-                flyToTarget = CameraFlyTarget(lon = feature.lon, lat = feature.lat),
+                flyToTarget = if (isFlight) it.flyToTarget else CameraFlyTarget(lon = feature.lon, lat = feature.lat),
             )
         }
     }
@@ -376,14 +407,37 @@ class MapViewModel @Inject constructor(
         savedStateHandle[KEY_ZOOM] = zoom
         savedStateHandle[KEY_BEARING] = bearing
         savedStateHandle[KEY_TILT] = tilt
+        if (MapLayer.FLIGHTS in controls.value.enabledLayers) {
+            refreshFlights(immediate = false)
+        }
+    }
+
+    fun refreshFlights(immediate: Boolean = false, clearCooldown: Boolean = false) {
+        if (clearCooldown) {
+            flightBudget.clearCooldown()
+        }
+        flightsJob?.cancel()
+        flightsJob = viewModelScope.launchFlightsPoll(
+            immediate = immediate,
+            controls = controls,
+            cameraFlow = cameraFlow,
+            flightBudget = flightBudget,
+            telemetryRepository = telemetryRepository,
+            settingsRepository = settingsRepository,
+        )
     }
 
     fun refresh(force: Boolean = false) {
         val active = controls.value.enabledLayers
         if (active.isEmpty() || controls.value.isRefreshing) return
+        val kvLayers = active.filter { it != MapLayer.FLIGHTS }
+        if (MapLayer.FLIGHTS in active) {
+            refreshFlights(immediate = true)
+        }
+        if (kvLayers.isEmpty()) return
         controls.update { it.copy(isRefreshing = true, errorMessage = null) }
         viewModelScope.launch {
-            val results = active.map { layer ->
+            val results = kvLayers.map { layer ->
                 async { repository.refreshLayer(layer = layer.id, force = force) }
             }.awaitAll()
             val firstFailure = results.filterIsInstance<RefreshResult.Failure>().firstOrNull()
@@ -409,19 +463,95 @@ class MapViewModel @Inject constructor(
         controls.update { it.copy(flyToTarget = null) }
     }
 
-    private fun readSavedCamera(): CameraState = CameraState(
-        lat = savedStateHandle[KEY_LAT] ?: 20.0,
-        lon = savedStateHandle[KEY_LON] ?: 0.0,
-        zoom = savedStateHandle[KEY_ZOOM] ?: 1.8,
-        bearing = savedStateHandle[KEY_BEARING] ?: 0.0,
-        tilt = savedStateHandle[KEY_TILT] ?: 0.0,
-    )
-
     private companion object {
         const val KEY_LAT = "camera_lat"
         const val KEY_LON = "camera_lon"
         const val KEY_ZOOM = "camera_zoom"
         const val KEY_BEARING = "camera_bearing"
         const val KEY_TILT = "camera_tilt"
+    }
+}
+
+private fun SavedStateHandle.readSavedCamera(): CameraState = CameraState(
+    lat = this["camera_lat"] ?: 20.0,
+    lon = this["camera_lon"] ?: 0.0,
+    zoom = this["camera_zoom"] ?: 1.8,
+    bearing = this["camera_bearing"] ?: 0.0,
+    tilt = this["camera_tilt"] ?: 0.0,
+)
+
+private fun kotlinx.coroutines.CoroutineScope.launchFlightsPoll(
+    immediate: Boolean,
+    controls: MutableStateFlow<MapControlState>,
+    cameraFlow: MutableStateFlow<CameraState>,
+    flightBudget: FlightSessionBudget,
+    telemetryRepository: TelemetryStatusRepository,
+    settingsRepository: SettingsRepository,
+): Job? {
+    var job: Job? = null
+    if (MapLayer.FLIGHTS !in controls.value.enabledLayers) {
+        controls.update { it.copy(flights = emptyList(), flightsStatus = FlightsLayerStatus.Hidden) }
+    } else if (cameraFlow.value.zoom < FlightSessionBudget.MIN_ZOOM_LEVEL) {
+        controls.update { it.copy(flights = emptyList(), flightsStatus = FlightsLayerStatus.ZoomInRequired) }
+    } else {
+        job = launch {
+            if (!immediate) delay(FlightSessionBudget.VIEWPORT_DEBOUNCE_MS)
+            while (pollFlightsStep(controls, cameraFlow, flightBudget, telemetryRepository, settingsRepository)) {
+                delay(FlightSessionBudget.DEFAULT_POLL_INTERVAL_MS)
+            }
+        }
+    }
+    return job
+}
+
+private suspend fun pollFlightsStep(
+    controls: MutableStateFlow<MapControlState>,
+    cameraFlow: MutableStateFlow<CameraState>,
+    flightBudget: FlightSessionBudget,
+    telemetryRepository: TelemetryStatusRepository,
+    settingsRepository: SettingsRepository,
+): Boolean {
+    val activeCam = cameraFlow.value
+    val nowMs = System.currentTimeMillis()
+    return when {
+        MapLayer.FLIGHTS !in controls.value.enabledLayers -> false
+        activeCam.zoom < FlightSessionBudget.MIN_ZOOM_LEVEL -> {
+            controls.update { it.copy(flights = emptyList(), flightsStatus = FlightsLayerStatus.ZoomInRequired) }
+            false
+        }
+        !flightBudget.canRequest(nowMs) -> {
+            val remaining = flightBudget.remainingCooldownSeconds(nowMs)
+            controls.update { it.copy(flightsStatus = FlightsLayerStatus.PausedLimitReached(remaining)) }
+            false
+        }
+        else -> {
+            if (controls.value.flights.isEmpty()) {
+                controls.update { it.copy(flightsStatus = FlightsLayerStatus.Loading) }
+            }
+            flightBudget.recordRequest(nowMs)
+            when (val result = telemetryRepository.fetchFlights(activeCam.lat, activeCam.lon)) {
+                is FlightsFetchResult.Success -> {
+                    controls.update {
+                        it.copy(
+                            flights = result.flights,
+                            flightsUpdatedAtIso = result.updatedAt,
+                            flightsStatus = FlightsLayerStatus.Active(result.flights.size),
+                        )
+                    }
+                    !settingsRepository.settings.first().dataSaverEnabled
+                }
+                is FlightsFetchResult.RateLimited -> {
+                    flightBudget.recordRateLimit(result.retryAfterSeconds, System.currentTimeMillis())
+                    controls.update {
+                        it.copy(flightsStatus = FlightsLayerStatus.PausedLimitReached(result.retryAfterSeconds))
+                    }
+                    false
+                }
+                is FlightsFetchResult.Unavailable, is FlightsFetchResult.Error -> {
+                    controls.update { it.copy(flights = emptyList(), flightsStatus = FlightsLayerStatus.Unavailable) }
+                    false
+                }
+            }
+        }
     }
 }

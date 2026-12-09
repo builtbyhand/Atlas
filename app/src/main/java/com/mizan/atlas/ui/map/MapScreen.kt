@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.mizan.atlas.R
 import com.mizan.atlas.data.map.MapFilterAction
+import com.mizan.atlas.data.model.FlightsLayerStatus
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
@@ -135,6 +136,7 @@ fun MapScreen(
             },
             onRetryPointWeather = { viewModel.handlePointWeather(PointWeatherAction.Retry) },
             onClosePointWeather = { viewModel.handlePointWeather(PointWeatherAction.Dismiss) },
+            onRetryFlights = { viewModel.refreshFlights(immediate = true, clearCooldown = true) },
         ),
         modifier = modifier,
     )
@@ -197,6 +199,7 @@ fun MapScreenContent(
             onOpenEventList = panelActions.onOpenEventList,
             onShareSnapshot = { snapshotRequestToken++ },
             onMapLongClick = panelActions.onMapLongClick,
+            onRetryFlights = panelActions.onRetryFlights,
             onSnapshotCaptured = { bitmap ->
                 coroutineScope.launch { shareMapSnapshot(context, bitmap, snapshotAttribution) }
             },
@@ -295,6 +298,7 @@ private fun MapCanvasBox(
     onOpenEventList: () -> Unit,
     onShareSnapshot: () -> Unit,
     onMapLongClick: (Double, Double) -> Unit,
+    onRetryFlights: () -> Unit,
     onSnapshotCaptured: (android.graphics.Bitmap) -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
@@ -327,6 +331,7 @@ private fun MapCanvasBox(
                 is PointWeatherUiState.Error -> pw.lat to pw.lon
                 PointWeatherUiState.Hidden -> null
             },
+            flights = uiState.flights,
             snapshotRequestToken = snapshotRequestToken,
             onSnapshotCaptured = onSnapshotCaptured,
         )
@@ -343,25 +348,14 @@ private fun MapCanvasBox(
             modifier = Modifier.align(Alignment.TopStart),
         )
 
-        val conflictAwaitingAccess = MapLayer.CONFLICT in uiState.enabledLayers &&
-            uiState.features.none { it.layer == MapLayer.CONFLICT.id }
-        if (conflictAwaitingAccess) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .safeDrawingPadding()
-                    .padding(AtlasSpacing.md),
-            ) {
-                Text(
-                    text = stringResource(R.string.map_conflict_awaiting_access),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
-                )
-            }
-        }
+        MapStatusBanners(
+            uiState = uiState,
+            onRetryFlights = onRetryFlights,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .safeDrawingPadding()
+                .padding(AtlasSpacing.md),
+        )
 
         SmallFloatingActionButton(
             onClick = onResetNorth,
@@ -679,6 +673,13 @@ private fun LayerSheetContent(
             val meta = uiState.layerMeta[layer.id]
             val supporting = when {
                 !enabled -> stringResource(R.string.map_layer_off)
+                layer == MapLayer.FLIGHTS -> when (val status = uiState.flightsStatus) {
+                    FlightsLayerStatus.ZoomInRequired -> stringResource(R.string.map_flights_zoom_in)
+                    is FlightsLayerStatus.PausedLimitReached -> stringResource(R.string.map_flights_paused)
+                    FlightsLayerStatus.Unavailable -> stringResource(R.string.map_flights_unavailable)
+                    is FlightsLayerStatus.Active -> stringResource(R.string.map_flights_count, status.count)
+                    FlightsLayerStatus.Loading, FlightsLayerStatus.Hidden -> stringResource(R.string.map_refreshing)
+                }
                 meta != null && meta.updatedAtEpochMs > 0L ->
                     "${meta.count} · ${localizedFreshnessLabel(meta.updatedAtEpochMs)}"
                 else -> stringResource(R.string.map_not_synced)
@@ -728,6 +729,7 @@ private fun SeverityLegendCard(modifier: Modifier = Modifier) {
                         MapLayer.CONFLICT -> AtlasColors.LayerConflict
                         MapLayer.OUTAGES -> AtlasColors.LayerOutage
                         MapLayer.EONET -> AtlasColors.LayerEonet
+                        MapLayer.FLIGHTS -> AtlasColors.LayerFlights
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -820,7 +822,11 @@ private fun LayerChipBar(
     ) {
         items(items = MapLayer.entries, key = { it.id }) { layer ->
             val enabled = layer in uiState.enabledLayers
-            val count = uiState.layerMeta[layer.id]?.count ?: 0
+            val count = if (layer == MapLayer.FLIGHTS) {
+                uiState.flights.size
+            } else {
+                uiState.layerMeta[layer.id]?.count ?: 0
+            }
             val label = if (enabled && count > 0) {
                 "${stringResource(layer.labelRes)} ($count)"
             } else {

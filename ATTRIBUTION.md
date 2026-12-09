@@ -21,4 +21,5 @@ Atlas uses public data sources normalized through its backend. Required attribut
 - **NOAA Space Weather Prediction Center (SWPC)** (`https://www.swpc.noaa.gov/`) - Planetary K-index (`noaa-planetary-k-index-forecast.json`) and NOAA G/S/R scales (`noaa-scales.json`). Public domain (US Government).
 - **NOAA Tsunami Warning Centers (NTWC / PTWC)** (`https://www.tsunami.gov/`) - Active tsunami Atom bulletins (`PAAQAtom.xml`, `PHEBAtom.xml`). Public domain (US Government).
 - **Open-Meteo** (`https://open-meteo.com/`) - Point current weather and 3-day forecast for non-commercial use under **CC BY 4.0** (`Weather data by Open-Meteo.com`).
+- **adsb.lol** (`https://www.adsb.lol/`) - Live ADS-B aircraft positions (when enabled). Contains information from adsb.lol, which is made available under the ODbL.
 - **ReliefWeb** (`https://reliefweb.int/`) - Humanitarian reports under CC BY 4.0 (requires approved `appname`, if enabled).

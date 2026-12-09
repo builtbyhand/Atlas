@@ -30,6 +30,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mizan.atlas.data.model.CompactFlight
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.Motion
 import com.mizan.atlas.ui.theme.rememberReducedMotion
@@ -73,6 +74,7 @@ fun MapLibreView(
     onClusterMembersClick: (List<String>) -> Unit = {},
     onMapLongClick: (Double, Double) -> Unit = { _, _ -> },
     longPressPin: Pair<Double, Double>? = null,
+    flights: List<CompactFlight> = emptyList(),
     snapshotRequestToken: Int = 0,
     onSnapshotCaptured: (Bitmap) -> Unit = {},
 ) {
@@ -106,6 +108,7 @@ fun MapLibreView(
     val styleUrl = if (darkTheme) STYLE_DARK_URL else STYLE_LIGHT_URL
     MapLibreStyleEffect(
         mapLibreMap = mapLibreMap,
+        context = context,
         styleUrl = styleUrl,
         darkTheme = darkTheme,
         onStyleLoaded = { loadedStyle = it },
@@ -115,6 +118,7 @@ fun MapLibreView(
         loadedStyle = loadedStyle,
         enabledLayers = enabledLayers,
         features = features,
+        flights = flights,
         selectedFeature = selectedFeature,
         longPressPin = longPressPin,
         reducedMotion = reducedMotion,
@@ -196,6 +200,7 @@ private fun handleScrollWheelZoom(map: MapLibreMap?, event: MotionEvent): Boolea
 @Composable
 private fun MapLibreStyleEffect(
     mapLibreMap: MapLibreMap?,
+    context: android.content.Context,
     styleUrl: String,
     darkTheme: Boolean,
     onStyleLoaded: (Style) -> Unit,
@@ -207,7 +212,7 @@ private fun MapLibreStyleEffect(
             @Suppress("TooGenericExceptionCaught")
             try {
                 applyBasemapContrast(style, darkTheme)
-                ensureAllMapLayers(style)
+                ensureAllMapLayers(style, context)
             } catch (t: Throwable) {
                 Log.e(MAP_LOG_TAG, "ensureAllMapLayers failed for uri=${style.uri}", t)
             }
@@ -321,24 +326,25 @@ private fun MapLibreSourceEffects(
     loadedStyle: Style?,
     enabledLayers: Set<MapLayer>,
     features: List<MapFeature>,
+    flights: List<CompactFlight>,
     selectedFeature: MapFeature?,
     longPressPin: Pair<Double, Double>?,
     reducedMotion: Boolean,
 ) {
     var previousEnabled by remember { mutableStateOf<Set<MapLayer>>(emptySet()) }
 
-    LaunchedEffect(loadedStyle, features, enabledLayers) {
+    LaunchedEffect(loadedStyle, features, flights, enabledLayers) {
         val style = loadedStyle ?: return@LaunchedEffect
         val grouped = features.groupBy { it.layer }
         MapLayer.entries.forEach { layer ->
-            val layerFeatures = if (layer in enabledLayers) grouped[layer.id].orEmpty() else emptyList()
             val source = style.getSourceAs<GeoJsonSource>(sourceId(layer))
-            source?.setGeoJson(toFeatureCollection(layerFeatures))
-            Log.i(
-                MAP_LOG_TAG,
-                "setGeoJson layer=${layer.id} enabled=${layer in enabledLayers} " +
-                    "count=${layerFeatures.size} sourcePresent=${source != null}",
-            )
+            if (layer == MapLayer.FLIGHTS) {
+                val activeFlights = if (layer in enabledLayers) flights else emptyList()
+                source?.setGeoJson(toFlightFeatureCollection(activeFlights))
+            } else {
+                val layerFeatures = if (layer in enabledLayers) grouped[layer.id].orEmpty() else emptyList()
+                source?.setGeoJson(toFeatureCollection(layerFeatures))
+            }
         }
     }
 
@@ -669,3 +675,14 @@ private fun toGeoJsonFeature(item: MapFeature): Feature {
     feature.addStringProperty("title", item.title)
     return feature
 }
+
+private fun toFlightFeatureCollection(flights: List<CompactFlight>): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        flights.map { flight ->
+            Feature.fromGeometry(Point.fromLngLat(flight.lon, flight.lat)).apply {
+                addStringProperty("id", "flight:${flight.id}")
+                addNumberProperty("heading", flight.heading ?: 0.0)
+                addStringProperty("title", flight.callsign ?: flight.id)
+            }
+        },
+    )

@@ -1,5 +1,6 @@
 package com.mizan.atlas.data.repository
 
+import com.mizan.atlas.data.model.FlightsFetchResult
 import com.mizan.atlas.data.model.PointWeather
 import com.mizan.atlas.data.model.SpaceWeatherStatus
 import com.mizan.atlas.data.model.TsunamiStatus
@@ -16,6 +17,11 @@ interface TelemetryStatusRepository {
         lon: Double,
         units: UnitsPreference,
     ): Result<PointWeather>
+    suspend fun fetchFlights(
+        lat: Double,
+        lon: Double,
+        radiusNm: Int = 100,
+    ): FlightsFetchResult
 }
 
 @Singleton
@@ -33,4 +39,10 @@ class DefaultTelemetryStatusRepository @Inject constructor(
         lon: Double,
         units: UnitsPreference,
     ): Result<PointWeather> = apiClient.fetchPointWeather(lat, lon, units)
+
+    override suspend fun fetchFlights(
+        lat: Double,
+        lon: Double,
+        radiusNm: Int,
+    ): FlightsFetchResult = apiClient.fetchFlights(lat, lon, radiusNm)
 }

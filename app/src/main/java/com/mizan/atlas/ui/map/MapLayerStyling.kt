@@ -1,8 +1,13 @@
 package com.mizan.atlas.ui.map
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Log
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.ui.graphics.toArgb
+import com.mizan.atlas.R
 import com.mizan.atlas.ui.theme.AtlasColors
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -10,6 +15,7 @@ import org.maplibre.android.style.layers.BackgroundLayer
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
@@ -21,6 +27,7 @@ internal const val SOURCE_SELECTED = "atlas-selected-source"
 internal const val LAYER_SELECTED_PULSE = "atlas-selected-pulse"
 internal const val SOURCE_LONG_PRESS_PIN = "atlas-long-press-source"
 internal const val LAYER_LONG_PRESS_PIN = "atlas-long-press-pin"
+internal const val IMAGE_AIRCRAFT = "atlas-aircraft-icon"
 private val CLUSTER_TEXT_FONT = arrayOf("Noto Sans Regular")
 
 internal fun sourceId(layer: MapLayer) = "atlas-source-${layer.id}"
@@ -94,6 +101,14 @@ internal fun visualSpecFor(layer: MapLayer): LayerVisualSpec = when (layer) {
         baseOpacity = 0.94f,
         clusterOffset = -12f to -14f,
     )
+    MapLayer.FLIGHTS -> LayerVisualSpec(
+        clusterColor = AtlasColors.LayerFlights.toArgb(),
+        strokeColor = AtlasColors.LayerFlightsStroke.toArgb(),
+        strokeWidth = 1.5f,
+        radiusOffset = 0f,
+        baseOpacity = 1f,
+        clusterOffset = 0f to 0f,
+    )
 }
 
 internal fun applyBasemapContrast(style: Style, darkTheme: Boolean) {
@@ -153,23 +168,32 @@ internal fun applyBasemapContrast(style: Style, darkTheme: Boolean) {
     )
 }
 
-internal fun ensureAllMapLayers(style: Style) {
+internal fun ensureAllMapLayers(style: Style, context: Context) {
+    ensureAircraftImage(style, context)
     MapLayer.entries.forEach { layer ->
         val srcId = sourceId(layer)
         if (style.getSource(srcId) == null) {
-            style.addSource(
-                GeoJsonSource(
-                    srcId,
-                    FeatureCollection.fromFeatures(emptyArray()),
-                    GeoJsonOptions()
-                        .withCluster(true)
-                        .withClusterMaxZoom(14)
-                        .withClusterRadius(50),
-                ),
-            )
+            if (layer == MapLayer.FLIGHTS) {
+                style.addSource(GeoJsonSource(srcId, FeatureCollection.fromFeatures(emptyArray())))
+            } else {
+                style.addSource(
+                    GeoJsonSource(
+                        srcId,
+                        FeatureCollection.fromFeatures(emptyArray()),
+                        GeoJsonOptions()
+                            .withCluster(true)
+                            .withClusterMaxZoom(14)
+                            .withClusterRadius(50),
+                    ),
+                )
+            }
         }
-        ensureClusterLayersFor(style, layer, srcId)
-        ensureUnclusteredLayerFor(style, layer, srcId)
+        if (layer == MapLayer.FLIGHTS) {
+            ensureFlightsSymbolLayer(style, srcId)
+        } else {
+            ensureClusterLayersFor(style, layer, srcId)
+            ensureUnclusteredLayerFor(style, layer, srcId)
+        }
     }
 
     if (style.getSource(SOURCE_SELECTED) == null) {
@@ -301,4 +325,36 @@ private fun ensureUnclusteredLayerFor(style: Style, mapLayer: MapLayer, srcId: S
         Log.e(MAP_LOG_TAG, "Failed to apply severity step expressions on $layerId", t)
     }
     style.addLayer(unclustered)
+}
+
+private fun ensureAircraftImage(style: Style, context: Context) {
+    if (style.getImage(IMAGE_AIRCRAFT) != null) return
+    val drawable = AppCompatResources.getDrawable(context, R.drawable.ic_aircraft) ?: return
+    val width = drawable.intrinsicWidth.coerceAtLeast(24)
+    val height = drawable.intrinsicHeight.coerceAtLeast(24)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, canvas.width, canvas.height)
+    drawable.draw(canvas)
+    style.addImage(IMAGE_AIRCRAFT, bitmap)
+}
+
+private fun ensureFlightsSymbolLayer(style: Style, srcId: String) {
+    val layerId = unclusteredLayerId(MapLayer.FLIGHTS)
+    if (style.getLayer(layerId) != null) return
+    val flightsLayer = SymbolLayer(layerId, srcId)
+    flightsLayer.setProperties(
+        PropertyFactory.iconImage(IMAGE_AIRCRAFT),
+        PropertyFactory.iconSize(0.95f),
+        PropertyFactory.iconRotate(
+            Expression.coalesce(
+                Expression.toNumber(Expression.get("heading")),
+                Expression.literal(0f),
+            ),
+        ),
+        PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+        PropertyFactory.iconAllowOverlap(true),
+        PropertyFactory.iconIgnorePlacement(true),
+    )
+    style.addLayer(flightsLayer)
 }

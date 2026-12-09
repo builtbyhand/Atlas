@@ -2,6 +2,8 @@ package com.mizan.atlas.data.remote
 
 import com.mizan.atlas.BuildConfig
 import com.mizan.atlas.data.model.AtlasGeoJsonParser
+import com.mizan.atlas.data.model.FlightFeedParser
+import com.mizan.atlas.data.model.FlightsFetchResult
 import com.mizan.atlas.data.model.M9TelemetryParser
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.model.MarketsParser
@@ -19,6 +21,8 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -167,5 +171,41 @@ class AtlasApiClient @Inject constructor(
         }
         M9TelemetryParser.parsePointWeather(response.bodyAsText())
             ?: error("Malformed point weather response")
+    }
+
+    suspend fun fetchFlights(
+        lat: Double,
+        lon: Double,
+        radiusNm: Int = 100,
+    ): FlightsFetchResult = try {
+        val response = httpClient.get("${BuildConfig.ATLAS_API_BASE_URL}/v1/flights") {
+            parameter("lat", lat)
+            parameter("lon", lon)
+            parameter("radiusNm", radiusNm)
+        }
+        val bodyText = response.bodyAsText()
+        when (response.status) {
+            HttpStatusCode.OK -> {
+                FlightFeedParser.parseSuccess(bodyText)
+                    ?: FlightsFetchResult.Error("Malformed flights response", isOffline = false)
+            }
+            HttpStatusCode.TooManyRequests -> {
+                val headerSecs = response.headers[HttpHeaders.RetryAfter]?.toIntOrNull()
+                FlightsFetchResult.RateLimited(
+                    retryAfterSeconds = FlightFeedParser.parseRetryAfterSeconds(bodyText, headerSecs),
+                    message = "Flights paused (limit reached)",
+                )
+            }
+            HttpStatusCode.ServiceUnavailable -> {
+                FlightsFetchResult.Unavailable("Flights unavailable")
+            }
+            else -> {
+                FlightsFetchResult.Error("Atlas API returned ${response.status.value}", isOffline = false)
+            }
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (io: IOException) {
+        FlightsFetchResult.Error(io.message ?: "Offline", isOffline = true)
     }
 }

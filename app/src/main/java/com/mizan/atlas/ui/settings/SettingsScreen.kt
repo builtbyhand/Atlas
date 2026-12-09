@@ -60,6 +60,7 @@ private val attributionStringIds = listOf(
     R.string.about_source_eonet,
     R.string.about_source_noaa_space_tsunami,
     R.string.about_source_open_meteo,
+    R.string.about_source_adsb_lol,
 )
 
 @Composable

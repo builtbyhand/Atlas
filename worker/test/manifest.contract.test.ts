@@ -72,5 +72,14 @@ describe("GET /v1/manifest contract", () => {
       {},
     );
     expect(badWeather.status).toBe(400);
+
+    const flightsUnavailable = await worker.fetch(
+      new Request("https://atlas-api.workers.dev/v1/flights?lat=51.5&lon=-0.1&radiusNm=100"),
+      { FLIGHTS_ENABLED: "false" },
+    );
+    expect(flightsUnavailable.status).toBe(503);
+    const degraded = (await flightsUnavailable.json()) as { error: string; degraded: boolean };
+    expect(degraded.error).toBe("flights_unavailable");
+    expect(degraded.degraded).toBe(true);
   });
 });

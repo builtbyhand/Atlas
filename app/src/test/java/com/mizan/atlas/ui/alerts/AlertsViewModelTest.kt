@@ -121,6 +121,13 @@ class AlertsViewModelTest {
             lon: Double,
             units: UnitsPreference,
         ): Result<PointWeather> = Result.success(PointWeather())
+
+        override suspend fun fetchFlights(
+            lat: Double,
+            lon: Double,
+            radiusNm: Int,
+        ): com.mizan.atlas.data.model.FlightsFetchResult =
+            com.mizan.atlas.data.model.FlightsFetchResult.Unavailable("Flights unavailable")
     }
 
     private class FakeAlertsDao : AlertHistoryDao {

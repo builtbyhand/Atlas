@@ -167,6 +167,17 @@
     <string name="about_source_eonet">NASA EONET v3 (open natural events, excluding wildfires)</string>
     <string name="about_source_noaa_space_tsunami">NOAA SWPC &amp; Tsunami Warning Centers (space weather &amp; tsunami bulletins)</string>
     <string name="about_source_open_meteo">Open-Meteo (point weather &amp; forecast, CC BY 4.0)</string>
+    <string name="about_source_adsb_lol">Contains information from adsb.lol, which is made available under the ODbL.</string>
+    <string name="layer_flights">Flights</string>
+    <string name="map_flights_zoom_in">Zoom in to see flights</string>
+    <string name="map_flights_paused">Flights paused (limit reached)</string>
+    <string name="map_flights_unavailable">Flights unavailable</string>
+    <string name="map_flights_retry">Retry</string>
+    <string name="map_flights_count">%1$d aircraft</string>
+    <string name="detail_flight_altitude">Altitude</string>
+    <string name="detail_flight_speed">Speed</string>
+    <string name="detail_flight_heading">Heading</string>
+    <string name="detail_flight_callsign">Callsign</string>
     <string name="alerts_space_weather_heading">Space weather (NOAA SWPC)</string>
     <string name="alerts_space_weather_kp">Kp %1$.2f (%2$s)</string>
     <string name="alerts_space_weather_unavailable">Space weather status unavailable</string>
