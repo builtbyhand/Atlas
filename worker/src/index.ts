@@ -3,7 +3,7 @@ import {
   buildUcdpCandidateUrl,
   mergeUcdpRecords,
   normalizeUcdpEvents,
-  UCDP_PAGES_TO_FETCH,
+  UCDP_MAX_PAGES_TO_FETCH,
   type UcdpApiResponse,
   type UcdpEventRecord,
 } from "./conflict";
@@ -477,51 +477,55 @@ async function getStoredTsunami(env: Env): Promise<TsunamiResponse> {
   return empty;
 }
 
-async function fetchUcdpLastPages(
+const UCDP_TIMEOUT_MS = 8000;
+
+async function fetchUcdpRemainingPages(
   version: string,
+  firstRecords: UcdpEventRecord[],
+  totalPages: number,
   token: string,
   fetcher: typeof fetch,
-  startDate?: string,
-): Promise<{ version: string; records: UcdpEventRecord[] } | null> {
+): Promise<{ version: string; records: UcdpEventRecord[] }> {
+  if (totalPages <= 1) {
+    return { version, records: firstRecords };
+  }
   const headers = {
     "user-agent": USER_AGENT,
     accept: "application/json",
     "x-ucdp-access-token": token,
   };
-  const firstRes = await fetcher(buildUcdpCandidateUrl(version, startDate), {
-    headers,
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!firstRes.ok) {
-    return null;
-  }
-  const firstJson = (await firstRes.json()) as UcdpApiResponse;
-  const firstRecords = Array.isArray(firstJson.Result) ? firstJson.Result : [];
-  const totalPages = typeof firstJson.TotalPages === "number" ? firstJson.TotalPages : 1;
-  if (totalPages <= 1) {
-    return { version, records: firstRecords };
+  const coversWholeRelease = totalPages <= UCDP_MAX_PAGES_TO_FETCH;
+  const pageIndices: number[] = [];
+  if (coversWholeRelease) {
+    for (let p = 1; p < totalPages; p++) {
+      pageIndices.push(p);
+    }
+  } else {
+    const startPage = Math.max(1, totalPages - (UCDP_MAX_PAGES_TO_FETCH - 1));
+    for (let p = startPage; p < totalPages; p++) {
+      pageIndices.push(p);
+    }
   }
 
-  const pageIndices: number[] = [];
-  for (let i = 1; i <= UCDP_PAGES_TO_FETCH; i++) {
-    const p = totalPages - i;
-    if (p >= 1) pageIndices.push(p);
-  }
-  const extraPages = await Promise.allSettled(
-    pageIndices.map(async (p) => {
-      const res = await fetcher(buildUcdpCandidateUrl(version, startDate, p), {
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) return [] as UcdpEventRecord[];
-      const json = (await res.json()) as UcdpApiResponse;
-      return Array.isArray(json.Result) ? json.Result : [];
-    }),
-  );
-  const collected: UcdpEventRecord[][] = [];
-  for (const r of extraPages) {
-    if (r.status === "fulfilled" && r.value.length > 0) {
-      collected.push(r.value);
+  const collected: UcdpEventRecord[][] = coversWholeRelease ? [firstRecords] : [];
+  const batchSize = 6;
+  for (let i = 0; i < pageIndices.length; i += batchSize) {
+    const batch = pageIndices.slice(i, i + batchSize);
+    const batchResults = await Promise.allSettled(
+      batch.map(async (p) => {
+        const res = await fetcher(buildUcdpCandidateUrl(version, undefined, p), {
+          headers,
+          signal: AbortSignal.timeout(UCDP_TIMEOUT_MS),
+        });
+        if (!res.ok) return [] as UcdpEventRecord[];
+        const json = (await res.json()) as UcdpApiResponse;
+        return Array.isArray(json.Result) ? json.Result : [];
+      }),
+    );
+    for (const r of batchResults) {
+      if (r.status === "fulfilled" && r.value.length > 0) {
+        collected.push(r.value);
+      }
     }
   }
   if (collected.length === 0) collected.push(firstRecords);
@@ -549,26 +553,47 @@ export async function pollConflictToKv(
     };
   } else {
     try {
-      const startDate = new Date(now.getTime() - 90 * 86_400_000).toISOString().slice(0, 10);
       const candidates = buildCandidateVersionCandidates(now);
-      let resolved: { version: string; records: UcdpEventRecord[] } | null = null;
+      const headers = {
+        "user-agent": USER_AGENT,
+        accept: "application/json",
+        "x-ucdp-access-token": token,
+      };
+      let winner: { version: string; firstRecords: UcdpEventRecord[]; totalPages: number } | null = null;
       for (const ver of candidates) {
-        const res = await fetchUcdpLastPages(ver, token, fetcher, startDate);
-        if (res && res.records.length > 0) {
-          resolved = res;
+        try {
+          const res = await fetcher(buildUcdpCandidateUrl(ver, undefined, 0), {
+            headers,
+            signal: AbortSignal.timeout(UCDP_TIMEOUT_MS),
+          });
+          if (!res.ok) {
+            console.warn(`[cron:conflict] candidate ${ver} HTTP ${res.status}`);
+            continue;
+          }
+          const json = (await res.json()) as UcdpApiResponse;
+          const records = Array.isArray(json.Result) ? json.Result : [];
+          if (records.length === 0) {
+            console.warn(`[cron:conflict] candidate ${ver} returned 0 records`);
+            continue;
+          }
+          const totalPages = typeof json.TotalPages === "number" ? json.TotalPages : 1;
+          winner = { version: ver, firstRecords: records, totalPages };
           break;
-        }
-        // If 90-day window is empty on an older candidate release, check unfiltered pages on that version.
-        const unfiltered = await fetchUcdpLastPages(ver, token, fetcher);
-        if (unfiltered && unfiltered.records.length > 0) {
-          resolved = unfiltered;
-          break;
+        } catch (err) {
+          console.warn(`[cron:conflict] candidate ${ver} error`, err);
         }
       }
-      if (!resolved) {
+      if (!winner) {
         console.error("[cron:conflict] No reachable UCDP candidate version succeeded");
         return;
       }
+      const resolved = await fetchUcdpRemainingPages(
+        winner.version,
+        winner.firstRecords,
+        winner.totalPages,
+        token,
+        fetcher,
+      );
       collection = normalizeUcdpEvents({ Result: resolved.records }, resolved.version);
     } catch (error) {
       console.error("[cron:conflict] poll failed", error);
@@ -1033,12 +1058,12 @@ export default {
       if (minute === 20 || minute === 50) {
         tasks.push(pollSpaceWeatherToKv(env, fetch, scheduledDate));
       }
+      if (minute === 20 && hour % 6 === 4) {
+        tasks.push(pollConflictToKv(env));
+      }
     }
     if (minute === 10 || minute === 40) {
       tasks.push(pollDisastersToKv(env));
-      if (minute === 10 && hour % 6 === 0) {
-        tasks.push(pollConflictToKv(env));
-      }
       if (minute === 40) {
         tasks.push(pollEonetToKv(env));
       }

@@ -160,5 +160,9 @@ class M9TelemetryParserTest {
             "Tue 8 Dec, 04:15 UTC",
             formatReadableIsoDateTime("2026-12-08T04:15:00Z", Locale.UK, includeIso = false),
         )
+        assertEquals(
+            "October 2026",
+            com.mizan.atlas.ui.map.formatUcdpReleaseMonthYear("26.0.10", Locale.UK),
+        )
     }
 }

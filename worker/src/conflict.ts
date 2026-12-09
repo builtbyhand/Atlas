@@ -5,8 +5,9 @@ import {
 } from "./earthquakes";
 
 export const UCDP_LAST_KNOWN_VERSION = "26.0.10";
-export const UCDP_CAP = 100;
-export const UCDP_PAGES_TO_FETCH = 3;
+export const UCDP_CAP = 250;
+export const UCDP_PAGE_SIZE = 100;
+export const UCDP_MAX_PAGES_TO_FETCH = 25;
 
 export interface UcdpEventRecord {
   id?: number | string;
@@ -60,7 +61,7 @@ export function buildUcdpCandidateUrl(
   startDate?: string,
   page?: number,
 ): string {
-  const params = new URLSearchParams({ pagesize: String(UCDP_CAP) });
+  const params = new URLSearchParams({ pagesize: String(UCDP_PAGE_SIZE) });
   if (startDate) {
     params.set("StartDate", startDate);
   }

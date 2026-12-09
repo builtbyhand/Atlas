@@ -1,5 +1,18 @@
 # Milestone Report
 
+## UCDP Conflict Coverage Hardening (2026-12-09)
+
+- **Scope & Behaviour**:
+  - **Full-release / 25-page fetch & 250-event severity-first cap (`worker/src/conflict.ts`, `worker/src/index.ts`)**: Set `UCDP_PAGE_SIZE = 100`, `UCDP_MAX_PAGES_TO_FETCH = 25` (up to `2,500` events per poll, covering the full `26.0.10` release of `2,418` events within the 50-subrequest Free-plan limit), and `UCDP_CAP = 250` with fatalities-descending then recency-descending ranking. Removed the redundant `StartDate` filter and misleading 90-day wording, switched candidate probing to sequential `page=0` checks (`UCDP_TIMEOUT_MS = 8000`) with batched page fetches (`batchSize = 6`), and scheduled `pollConflictToKv` on `minute === 20 && hour % 6 === 4`.
+  - **Android coverage line (`PointWeatherSheet.kt`, `strings.xml`, `M9TelemetryParserTest.kt`)**: Added `formatUcdpReleaseMonthYear` (`"26.0.10"` → `"October 2026"`) and a `detail_coverage` row in `FeatureLayerMetadataRows` (`"Deadliest events from UCDP's October 2026 release"`).
+- **Verification**:
+  - **Worker (`cd worker && npm run typecheck && npm test`)**: `Test Files 7 passed (7)`, `Tests 35 passed (35)`.
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 2m 30s`; JUnit XML `total=46, passed=46, skipped=0, failures=0, errors=0` (includes `formatUcdpReleaseMonthYear` test).
+  - **Live Worker Deploy & Observability (`atlas-api`, Version ID `38cfcf09-bb17-4d88-ac23-7203d6eb23bf`)**:
+    - `04:20:48Z` (`5,20,35,50 * * * *` cron): `outcome=ok`, `cpuTimeMs=61`, `wallTimeMs=1937` (zero `exceededCpu`).
+    - Live `GET /v1/layers/conflict`: `250` features (`truncated: true`), time span `2026-10-01T00:00:00.000Z .. 2026-11-05T00:00:00.000Z`, fatalities `5640 .. 4`, `violenceType` in `['Non-state conflict', 'One-sided violence', 'State-based conflict']`, `datasetVersion: '26.0.10'`.
+  - **Unverified at Runtime**: Android UI rendering of the coverage row on device/emulator has not been verified at runtime.
+
 ## UCDP Conflict Hardening (Version Discovery, Multi-Page Merge & Codebook Labels) (2026-12-09)
 
 - **Scope & Behaviour**:
@@ -44,7 +57,7 @@
 
 ### What Was Fixed & Verified
 - **Conflict Layer (`worker/src/conflict.ts`, `worker/src/index.ts`, `MapFilterModels.kt`, `MapFilterRepository.kt`, `MapFilterSheet.kt`, `AtlasModels.kt`, `MapScreen.kt`):**
-  - Switched UCDP endpoint from historical `gedevents/26.1` page 1 (2002 events) to the monthly **UCDP GED Candidate (`26.0.10`)** endpoint (`buildUcdpCandidateUrl`), requesting a 90-day `StartDate` window and fetching the last page (`TotalPages - 1`, falling back to unfiltered last page if the monthly release lags > 90 days), sorted newest-first and capped at `100`.
+  - Switched UCDP endpoint from historical `gedevents/26.1` page 1 (2002 events) to the monthly **UCDP GED Candidate (`26.0.10`)** endpoint (`buildUcdpCandidateUrl`), fetching the latest candidate release pages (subsequently expanded in Conflict Coverage Hardening to cover the full release / up to 25 pages and capped at `250` deadliest events).
   - Built short readable titles (`"${violenceType}, ${country}: ${best} deaths"`, e.g. `"Armed conflict event, Yemen: 2 deaths"`), moved `source_headline` into `meta.sourceHeadline` (shown only in `FeatureDetailContent`), documented fatality severity mapping (`0`/unknown -> `1`, `1..9` -> `2`, `10..49` -> `3`, `50+` -> `4`), and removed unused `UCDP_SAMPLE_FALLBACK`.
   - Added `conflictTimeWindow` to Android DataStore map filters and surfaced the monthly cadence note (`"Monthly dataset (UCDP GED Candidate 26.0.10, not live)"`) in `FeatureDetailContent` and Settings About.
 - **Tsunami `"Threat"` Classification (`worker/src/tsunami.ts`, `openapi.yaml`, `worker/test/m9Sources.test.ts`):**

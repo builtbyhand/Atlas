@@ -41,6 +41,9 @@ import com.mizan.atlas.data.model.formatShortLocalDate
 import com.mizan.atlas.data.model.weatherCodeLabelRes
 import com.mizan.atlas.data.settings.UnitsPreference
 import com.mizan.atlas.ui.theme.AtlasSpacing
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 sealed interface PointWeatherUiState {
     data object Hidden : PointWeatherUiState
@@ -295,8 +298,29 @@ internal fun FeatureLayerMetadataRows(
             stringResource(R.string.map_conflict_monthly_note)
         }
         renderRow(stringResource(R.string.detail_cadence), cadenceText)
+        val releaseLabel = formatUcdpReleaseMonthYear(feature.datasetVersion)
+        val coverageText = if (releaseLabel != null) {
+            stringResource(R.string.map_conflict_coverage_release_note, releaseLabel)
+        } else {
+            stringResource(R.string.map_conflict_coverage_note)
+        }
+        renderRow(stringResource(R.string.detail_coverage), coverageText)
         if (!feature.place.isNullOrBlank()) {
             renderRow(stringResource(R.string.detail_source_headline), feature.place)
         }
+    }
+}
+
+internal fun formatUcdpReleaseMonthYear(
+    datasetVersion: String?,
+    locale: Locale = Locale.getDefault(),
+): String? {
+    val match = Regex("""^(\d{2})\.0\.(\d{1,2})$""").matchEntire(datasetVersion?.trim().orEmpty())
+    val year = match?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { 2000 + it }
+    val month = match?.groupValues?.getOrNull(2)?.toIntOrNull()?.takeIf { it in 1..12 }
+    return if (year != null && month != null) {
+        YearMonth.of(year, month).format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
+    } else {
+        null
     }
 }

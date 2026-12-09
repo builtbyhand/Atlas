@@ -41,8 +41,11 @@
     <string name="detail_category">Category</string>
     <string name="detail_source_headline">Headline</string>
     <string name="detail_cadence">Cadence</string>
+    <string name="detail_coverage">Coverage</string>
     <string name="map_conflict_monthly_note">Monthly dataset (UCDP GED Candidate, not live)</string>
     <string name="map_conflict_monthly_version_note">Monthly dataset (UCDP GED Candidate %1$s, not live)</string>
+    <string name="map_conflict_coverage_note">Deadliest events from UCDP\'s latest monthly release</string>
+    <string name="map_conflict_coverage_release_note">Deadliest events from UCDP\'s %1$s release</string>
     <string name="map_window_1h">1h</string>
     <string name="map_window_24h">24h</string>
     <string name="map_window_7d">7d</string>
