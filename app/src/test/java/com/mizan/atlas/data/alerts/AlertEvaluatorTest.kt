@@ -103,6 +103,7 @@ class AlertEvaluatorTest {
             prefs = prefs,
             notifiedIds = emptySet(),
             localHour = 12,
+            nowEpochMs = 1_764_672_000_000L + 60_000L,
         )
         assertEquals(
             listOf("eq:s3", "wf:s4", "dis:s2", "wx:s4"),
@@ -139,7 +140,7 @@ class AlertEvaluatorTest {
         layer = layer,
         title = "Event $id",
         severity = severity,
-        timeEpochMs = 1_764_672_000_000L,
+        timeEpochMs = Instant.parse("2026-12-02T10:00:00.000Z").toEpochMilli(),
         timeIso = "2026-12-02T10:00:00.000Z",
         source = "USGS",
         url = null,

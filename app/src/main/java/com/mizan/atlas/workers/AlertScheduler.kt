@@ -3,6 +3,7 @@ package com.mizan.atlas.workers
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -59,12 +60,16 @@ object AlertScheduler {
             targetHourLocal = hourLocal,
             targetMinuteLocal = minuteLocal,
         )
-        val request = PeriodicWorkRequestBuilder<AtlasDailyDigestWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+        scheduleDailyDigestAtDelay(context, initialDelayMs)
+    }
+
+    fun scheduleDailyDigestAtDelay(context: Context, delayMs: Long) {
+        val request = OneTimeWorkRequestBuilder<AtlasDailyDigestWorker>()
+            .setInitialDelay(delayMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
             .build()
-        workManager.enqueueUniquePeriodicWork(
+        WorkManager.getInstance(context).enqueueUniqueWork(
             DAILY_DIGEST_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingWorkPolicy.REPLACE,
             request,
         )
     }

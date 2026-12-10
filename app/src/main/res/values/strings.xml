@@ -221,12 +221,13 @@
     <string name="alerts_region_east_se_asia">East &amp; SE Asia</string>
     <string name="alerts_region_oceania">Oceania</string>
     <string name="alerts_digest_channel_name">Daily hazard digest</string>
-    <string name="alerts_digest_channel_desc">Optional daily summary of severe cached events</string>
+    <string name="alerts_digest_channel_desc">Optional daily summary of recent events matching your thresholds</string>
     <string name="alerts_digest_heading">Daily digest</string>
-    <string name="alerts_digest_subtitle">Summary notification of recent severe events in selected regions</string>
+    <string name="alerts_digest_subtitle">Summary notification of recent events matching your thresholds and regions</string>
     <string name="alerts_digest_time">Delivery time: %1$02d:%2$02d</string>
     <string name="alerts_digest_picker_title">Choose digest time</string>
-    <string name="alerts_digest_notif_title">Daily Atlas digest: %1$d severe events</string>
+    <string name="alerts_digest_notif_title">Daily Atlas digest: %1$d matching events</string>
+    <string name="alerts_conflict_digest_only">Conflict (digest only)</string>
     <string name="weather_code_thunderstorm">Thunderstorm</string>
     <string name="weather_code_cloudy">Cloudy</string>
     <string name="debug_overlay_label">DEBUG: %1$s | %2$s</string>

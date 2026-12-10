@@ -75,7 +75,7 @@ object AlertNotificationHelper {
 
         events.take(MAX_INDIVIDUAL_NOTIFICATIONS).forEach { feature ->
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setSmallIcon(R.drawable.ic_atlas_notification)
                 .setContentTitle("${feature.source} (S${feature.severity})")
                 .setContentText(feature.title)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -108,7 +108,7 @@ object AlertNotificationHelper {
         val topTitles = summary.topEvents.joinToString(" • ") { "S${it.severity} ${it.title}" }
         val bodyText = if (topTitles.isNotBlank()) "$layerCountsText — $topTitles" else layerCountsText
         val notification = NotificationCompat.Builder(context, DIGEST_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_atlas_notification)
             .setContentTitle(context.getString(R.string.alerts_digest_notif_title, summary.totalMatchingEvents))
             .setContentText(layerCountsText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))

@@ -30,6 +30,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mizan.atlas.data.alerts.AlertBoundingBox
 import com.mizan.atlas.data.model.CompactFlight
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.ui.theme.Motion
@@ -77,6 +78,7 @@ fun MapLibreView(
     flights: List<CompactFlight> = emptyList(),
     snapshotRequestToken: Int = 0,
     onSnapshotCaptured: (Bitmap) -> Unit = {},
+    onVisibleBoundsIdle: (AlertBoundingBox) -> Unit = {},
 ) {
     if (LocalInspectionMode.current) {
         MapPreviewPlaceholder(featureCount = features.size, modifier = modifier)
@@ -94,6 +96,7 @@ fun MapLibreView(
     val currentInitialCamera by rememberUpdatedState(initialCamera)
     val currentOnMapLongClick by rememberUpdatedState(onMapLongClick)
     val currentOnSnapshotCaptured by rememberUpdatedState(onSnapshotCaptured)
+    val currentOnVisibleBoundsIdle by rememberUpdatedState(onVisibleBoundsIdle)
 
     val mapView = remember {
         MapLibre.getInstance(context)
@@ -156,6 +159,7 @@ fun MapLibreView(
                         onClusterMembersClick = { currentOnClusterMembersClick(it) },
                         onEmptyClick = { currentOnEmptyClick() },
                         onCameraIdle = { lat, lon, z, b, t -> currentOnCameraIdle(lat, lon, z, b, t) },
+                        onVisibleBoundsIdle = { bounds -> currentOnVisibleBoundsIdle(bounds) },
                         onMapLongClick = { lat, lon -> currentOnMapLongClick(lat, lon) },
                     )
                 }
@@ -504,6 +508,7 @@ private fun configureInitialMap(
     onClusterMembersClick: (List<String>) -> Unit,
     onEmptyClick: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
+    onVisibleBoundsIdle: (AlertBoundingBox) -> Unit,
     onMapLongClick: (Double, Double) -> Unit,
 ) {
     map.cameraPosition = CameraPosition.Builder()
@@ -518,6 +523,13 @@ private fun configureInitialMap(
         if (target != null) {
             onCameraIdle(target.latitude, target.longitude, pos.zoom, pos.bearing, pos.tilt)
         }
+        val bounds = map.projection.visibleRegion.latLngBounds
+        AlertBoundingBox.fromVisibleBounds(
+            west = bounds.longitudeWest,
+            south = bounds.latitudeSouth,
+            east = bounds.longitudeEast,
+            north = bounds.latitudeNorth,
+        )?.let(onVisibleBoundsIdle)
     }
     val unclusteredIds = MapLayer.entries.map { unclusteredLayerId(it) }.toTypedArray()
 

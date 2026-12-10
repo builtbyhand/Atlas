@@ -146,6 +146,10 @@ fun MapScreen(
             onRetryPointWeather = { viewModel.handlePointWeather(PointWeatherAction.Retry) },
             onClosePointWeather = { viewModel.handlePointWeather(PointWeatherAction.Dismiss) },
             onRetryFlights = { viewModel.refreshFlights(immediate = true, clearCooldown = true) },
+            onVisibleBoundsIdle = { bounds ->
+                val cam = uiState.cameraState
+                viewModel.onCameraIdle(cam.lat, cam.lon, cam.zoom, cam.bearing, cam.tilt, bounds)
+            },
         ),
         modifier = modifier,
     )
@@ -209,6 +213,7 @@ fun MapScreenContent(
             onShareSnapshot = { snapshotRequestToken++ },
             onMapLongClick = panelActions.onMapLongClick,
             onRetryFlights = panelActions.onRetryFlights,
+            onVisibleBoundsIdle = panelActions.onVisibleBoundsIdle,
             onSnapshotCaptured = { bitmap ->
                 coroutineScope.launch { shareMapSnapshot(context, bitmap, snapshotAttribution) }
             },
@@ -308,6 +313,7 @@ private fun MapCanvasBox(
     onShareSnapshot: () -> Unit,
     onMapLongClick: (Double, Double) -> Unit,
     onRetryFlights: () -> Unit,
+    onVisibleBoundsIdle: (com.mizan.atlas.data.alerts.AlertBoundingBox) -> Unit,
     onSnapshotCaptured: (android.graphics.Bitmap) -> Unit,
     onToggleLegend: () -> Unit,
     onRefresh: () -> Unit,
@@ -343,6 +349,7 @@ private fun MapCanvasBox(
             flights = uiState.flights,
             snapshotRequestToken = snapshotRequestToken,
             onSnapshotCaptured = onSnapshotCaptured,
+            onVisibleBoundsIdle = onVisibleBoundsIdle,
         )
 
         MapTopOverlay(

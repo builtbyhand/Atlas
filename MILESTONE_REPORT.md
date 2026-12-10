@@ -1,5 +1,17 @@
 # Milestone Report
 
+## M10a Review Fixes (Visible Bounds, Chained One-Time Digest, Monochrome Icon & Recency Cut-offs) (2026-12-10)
+
+- **Scope & Behaviour**:
+  - **Real visible map bounds (`MapLibreView.kt`, `MapViewModel.kt`, `MapScreen.kt`, `AlertPreferences.kt`)**: Captured MapLibre `projection.visibleRegion.latLngBounds` (`longitudeWest`, `latitudeSouth`, `longitudeEast`, `latitudeNorth`) via `AlertBoundingBox.fromVisibleBounds` on camera idle and debounced saving to DataStore by `1 s` (`VIEWPORT_SAVE_DEBOUNCE_MS = 1_000L`).
+  - **Chained one-time Daily Digest (`AlertScheduler.kt`, `AtlasDailyDigestWorker.kt`, `AtlasBootReceiver.kt`, `AndroidManifest.xml`)**: Replaced the `24 h` periodic worker with a chain of unique `OneTimeWorkRequest`s (`ExistingWorkPolicy.REPLACE`) re-enqueued after each run and on `BOOT_COMPLETED` (`RECEIVE_BOOT_COMPLETED`). Documented Doze/App Standby accuracy limits (no exact alarms or wake locks).
+  - **Monochrome notification icon (`ic_atlas_notification.xml`, `AlertNotificationHelper.kt`)**: Created original monochrome vector icon and applied it to both alert and digest notifications.
+  - **Background alert recency cut-offs & Conflict digest-only (`AlertPreferences.kt`, `AtlasAlertWorker.kt`, `AlertsScreen.kt`)**: Added per-layer push recency cut-offs (`6 h` for `earthquakes`/`weather_alerts`/`disasters`, `12 h` for `wildfires`, `24 h` for `eonet`), marked `AlertLayer.CONFLICT` as digest-only (`supportsPushAlerts = false`, labeled `Conflict (digest only)`), and skipped refreshing/evaluating `CONFLICT` in `AtlasAlertWorker`.
+  - **Digest cache refresh, quiet-hours deferral & threshold wording (`AtlasDailyDigestWorker.kt`, `strings.xml`)**: When `backgroundChecksEnabled` is false, `AtlasDailyDigestWorker` refreshes the Room cache first; when triggered inside quiet hours, it defers to `quietEndHourLocal:00` via `computeQuietHoursEndDelayMillis` instead of skipping; updated digest copy from `"severe"` to `"matching"` events.
+- **Verification**:
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 3m 7s`; JUnit XML `total=52, passed=52, skipped=0, failures=0, errors=0` (includes `fromVisibleBounds`, recency cut-offs, Conflict digest-only, DST spring-forward/fall-back, and quiet-hours deferral tests in `M10AlertsAndDigestTest`); `:app:detekt` and `:app:lintVitalRelease` passed.
+  - **Unverified at Runtime**: MapLibre visible-bounds capture, `AtlasBootReceiver`, WorkManager one-time digest chaining/quiet-hours deferral, and monochrome notification icon rendering on device/emulator have not been verified at runtime.
+
 ## M10a: Region-Based Alerts, Daily Digest & Map "Filters on" Indicator (2026-12-09)
 
 - **Scope & Behaviour**:

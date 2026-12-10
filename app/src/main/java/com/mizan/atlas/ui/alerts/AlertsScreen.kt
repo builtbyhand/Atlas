@@ -489,7 +489,7 @@ private fun layerLabelRes(layer: AlertLayer): Int = when (layer) {
     AlertLayer.WILDFIRES -> R.string.layer_wildfires
     AlertLayer.DISASTERS -> R.string.layer_disasters
     AlertLayer.WEATHER_ALERTS -> R.string.layer_weather_alerts
-    AlertLayer.CONFLICT -> R.string.layer_conflict
+    AlertLayer.CONFLICT -> R.string.alerts_conflict_digest_only
     AlertLayer.EONET -> R.string.layer_eonet
 }
 

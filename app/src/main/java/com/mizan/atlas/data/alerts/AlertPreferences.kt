@@ -8,13 +8,13 @@ import java.time.ZonedDateTime
 import kotlin.math.cos
 import kotlin.math.pow
 
-enum class AlertLayer(val id: String) {
-    EARTHQUAKES("earthquakes"),
-    WILDFIRES("wildfires"),
-    DISASTERS("disasters"),
-    WEATHER_ALERTS("weather_alerts"),
-    CONFLICT("conflict"),
-    EONET("eonet"),
+enum class AlertLayer(val id: String, val supportsPushAlerts: Boolean = true) {
+    EARTHQUAKES("earthquakes", supportsPushAlerts = true),
+    WILDFIRES("wildfires", supportsPushAlerts = true),
+    DISASTERS("disasters", supportsPushAlerts = true),
+    WEATHER_ALERTS("weather_alerts", supportsPushAlerts = true),
+    CONFLICT("conflict", supportsPushAlerts = false),
+    EONET("eonet", supportsPushAlerts = true),
     ;
 
     companion object {
@@ -47,6 +47,25 @@ data class AlertBoundingBox(
             val coords = raw?.split(",")?.mapNotNull { it.toDoubleOrNull()?.takeIf(Double::isFinite) }.orEmpty()
             return if (coords.size == 4 && coords[1] <= coords[3]) {
                 AlertBoundingBox(coords[0], coords[1], coords[2], coords[3])
+            } else {
+                null
+            }
+        }
+
+        fun fromVisibleBounds(
+            west: Double,
+            south: Double,
+            east: Double,
+            north: Double,
+        ): AlertBoundingBox? {
+            val finite = west.isFinite() && south.isFinite() && east.isFinite() && north.isFinite()
+            return if (finite && south <= north) {
+                AlertBoundingBox(
+                    west = normalizeLon(west),
+                    south = south.coerceIn(-90.0, 90.0),
+                    east = normalizeLon(east),
+                    north = north.coerceIn(-90.0, 90.0),
+                )
             } else {
                 null
             }
@@ -158,6 +177,15 @@ object AlertEvaluator {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Boolean = isWithinQuietHours(prefs, localHourFor(epochMs, zoneId))
 
+    fun recencyCutoffMs(layer: AlertLayer): Long = when (layer) {
+        AlertLayer.EARTHQUAKES -> 6 * 3_600_000L
+        AlertLayer.WEATHER_ALERTS -> 6 * 3_600_000L
+        AlertLayer.DISASTERS -> 6 * 3_600_000L
+        AlertLayer.WILDFIRES -> 12 * 3_600_000L
+        AlertLayer.EONET -> 24 * 3_600_000L
+        AlertLayer.CONFLICT -> 0L
+    }
+
     fun filterTriggeredEvents(
         features: List<MapFeature>,
         prefs: AlertPreferences,
@@ -169,6 +197,7 @@ object AlertEvaluator {
         prefs = prefs,
         notifiedIds = notifiedIds,
         localHour = localHourFor(epochMs, zoneId),
+        nowEpochMs = epochMs,
     )
 
     fun filterTriggeredEvents(
@@ -176,13 +205,18 @@ object AlertEvaluator {
         prefs: AlertPreferences,
         notifiedIds: Set<String>,
         localHour: Int,
+        nowEpochMs: Long = System.currentTimeMillis(),
     ): List<MapFeature> {
         if (!prefs.backgroundChecksEnabled || isWithinQuietHours(prefs, localHour)) {
             return emptyList()
         }
         return features.filter { feature ->
             val layer = AlertLayer.fromId(feature.layer) ?: return@filter false
-            feature.severity >= prefs.thresholdFor(layer) &&
+            val cutoffMs = recencyCutoffMs(layer)
+            val isRecent = feature.timeEpochMs > 0L && nowEpochMs - feature.timeEpochMs <= cutoffMs
+            layer.supportsPushAlerts &&
+                isRecent &&
+                feature.severity >= prefs.thresholdFor(layer) &&
                 prefs.matchesRegion(feature.lat, feature.lon) &&
                 !notifiedIds.contains(feature.id)
         }
@@ -236,4 +270,15 @@ object DailyDigestBuilder {
         }
         return (nextRun.toInstant().toEpochMilli() - nowEpochMs).coerceAtLeast(1_000L)
     }
+
+    fun computeQuietHoursEndDelayMillis(
+        prefs: AlertPreferences,
+        nowEpochMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Long = computeInitialDelayMillis(
+        nowEpochMs = nowEpochMs,
+        targetHourLocal = prefs.quietEndHourLocal,
+        targetMinuteLocal = 0,
+        zoneId = zoneId,
+    )
 }

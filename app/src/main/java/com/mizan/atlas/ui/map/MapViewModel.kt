@@ -161,6 +161,7 @@ class MapViewModel @Inject constructor(
     private val cameraFlow = MutableStateFlow(savedStateHandle.readSavedCamera())
     private val flightBudget = FlightSessionBudget()
     private var flightsJob: Job? = null
+    private var viewportSaveJob: Job? = null
 
     private val featuresFlow = controls
         .map { state -> state.enabledLayers.filter { it != MapLayer.FLIGHTS }.map { it.id }.toSet() }
@@ -402,7 +403,14 @@ class MapViewModel @Inject constructor(
         controls.update { it.copy(selectedFeature = null, clusterFeatureIds = emptyList()) }
     }
 
-    fun onCameraIdle(lat: Double, lon: Double, zoom: Double, bearing: Double, tilt: Double) {
+    fun onCameraIdle(
+        lat: Double,
+        lon: Double,
+        zoom: Double,
+        bearing: Double,
+        tilt: Double,
+        visibleBounds: AlertBoundingBox? = null,
+    ) {
         val next = CameraState(lat = lat, lon = lon, zoom = zoom, bearing = bearing, tilt = tilt)
         cameraFlow.value = next
         savedStateHandle[KEY_LAT] = lat
@@ -410,8 +418,12 @@ class MapViewModel @Inject constructor(
         savedStateHandle[KEY_ZOOM] = zoom
         savedStateHandle[KEY_BEARING] = bearing
         savedStateHandle[KEY_TILT] = tilt
-        viewModelScope.launch {
-            alertPreferencesRepository.setLastMapViewport(AlertBoundingBox.fromCamera(lat, lon, zoom))
+        if (visibleBounds != null) {
+            viewportSaveJob?.cancel()
+            viewportSaveJob = viewModelScope.launch {
+                delay(VIEWPORT_SAVE_DEBOUNCE_MS)
+                alertPreferencesRepository.setLastMapViewport(visibleBounds)
+            }
         }
         if (MapLayer.FLIGHTS in controls.value.enabledLayers) {
             refreshFlights(immediate = false)
@@ -475,6 +487,7 @@ class MapViewModel @Inject constructor(
         const val KEY_ZOOM = "camera_zoom"
         const val KEY_BEARING = "camera_bearing"
         const val KEY_TILT = "camera_tilt"
+        const val VIEWPORT_SAVE_DEBOUNCE_MS = 1_000L
     }
 }
 

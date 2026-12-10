@@ -41,11 +41,12 @@ class AtlasAlertWorker(
         }
 
         val layerRepo = entryPoint.layerRepository()
-        for (layer in AlertLayer.entries) {
+        val pushLayers = AlertLayer.entries.filter { it.supportsPushAlerts }
+        for (layer in pushLayers) {
             layerRepo.refreshLayer(layer.id)
         }
 
-        val allFeatures = layerRepo.observeFeatures(AlertLayer.entries.map { it.id }.toSet()).first()
+        val allFeatures = layerRepo.observeFeatures(pushLayers.map { it.id }.toSet()).first()
         val notifiedIds = prefsRepo.notifiedEventIds.first()
         val nowMs = System.currentTimeMillis()
 

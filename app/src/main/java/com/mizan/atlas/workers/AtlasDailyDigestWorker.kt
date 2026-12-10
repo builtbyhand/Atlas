@@ -34,23 +34,38 @@ class AtlasDailyDigestWorker(
         )
         val prefs = entryPoint.alertPreferencesRepository().preferences.first()
         val nowMs = System.currentTimeMillis()
-        if (!prefs.dailyDigestEnabled ||
-            AlertEvaluator.isWithinQuietHours(prefs, nowMs, ZoneId.systemDefault()) ||
-            !AlertNotificationHelper.hasNotificationPermission(applicationContext)
-        ) {
-            return Result.success()
-        }
-
-        val cachedFeatures = entryPoint.layerRepository()
-            .observeFeatures(AlertLayer.entries.map { it.id }.toSet())
-            .first()
-        val summary = DailyDigestBuilder.build(
-            features = cachedFeatures,
-            prefs = prefs,
-            nowEpochMs = nowMs,
-        )
-        if (summary.totalMatchingEvents > 0) {
-            AlertNotificationHelper.postDailyDigest(applicationContext, summary)
+        val zoneId = ZoneId.systemDefault()
+        if (prefs.dailyDigestEnabled) {
+            if (AlertEvaluator.isWithinQuietHours(prefs, nowMs, zoneId)) {
+                val quietDelayMs = DailyDigestBuilder.computeQuietHoursEndDelayMillis(prefs, nowMs, zoneId)
+                AlertScheduler.scheduleDailyDigestAtDelay(applicationContext, quietDelayMs)
+            } else {
+                val layerRepo = entryPoint.layerRepository()
+                if (!prefs.backgroundChecksEnabled) {
+                    for (layer in AlertLayer.entries) {
+                        layerRepo.refreshLayer(layer.id)
+                    }
+                }
+                if (AlertNotificationHelper.hasNotificationPermission(applicationContext)) {
+                    val cachedFeatures = layerRepo
+                        .observeFeatures(AlertLayer.entries.map { it.id }.toSet())
+                        .first()
+                    val summary = DailyDigestBuilder.build(
+                        features = cachedFeatures,
+                        prefs = prefs,
+                        nowEpochMs = nowMs,
+                    )
+                    if (summary.totalMatchingEvents > 0) {
+                        AlertNotificationHelper.postDailyDigest(applicationContext, summary)
+                    }
+                }
+                AlertScheduler.ensureDailyDigest(
+                    context = applicationContext,
+                    enabled = true,
+                    hourLocal = prefs.dailyDigestHourLocal,
+                    minuteLocal = prefs.dailyDigestMinuteLocal,
+                )
+            }
         }
         return Result.success()
     }
