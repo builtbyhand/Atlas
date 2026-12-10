@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
+        description: "Release tag (e.g. v0.2.0)"
         required: true
-        default: "v0.1.0"
+        default: "v0.2.0"
 
 permissions:
   contents: write
@@ -78,6 +78,7 @@ jobs:
         with:
           tag_name: ${{ steps.artifacts.outputs.tag }}
           name: "Atlas ${{ steps.artifacts.outputs.tag }}"
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
           files: |
             dist/atlas-${{ steps.artifacts.outputs.tag }}-debug.apk
