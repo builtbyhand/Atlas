@@ -1,5 +1,25 @@
 # Milestone Report
 
+## Accessibility Follow-up: Non-Text Contrast & Disabled States (2026-12-10)
+
+### Summary of Changes
+1. **WCAG 1.4.11 Non-Text Contrast Tokens (`Tokens.kt`, `ACCESSIBILITY.md`)**:
+   - Raised `DarkOutline` (`#2A333E` → `#758393`), `LightOutline` (`#CFD7E0` → `#74808D`), `DarkOutlineVariant` (`#212832` → `#627080`), and `LightOutlineVariant` (`#DCE2E9` → `#798592`).
+   - Added Section 2 (Non-Text Contrast Table) to `ACCESSIBILITY.md` covering switch tracks (off/on), outlined/unselected chips, text-field outlines (unfocused/focused), meaningful dividers, focus indicators, slider track tokens, and segmented-button borders (inactive/active) in both themes (`>= 3.10:1`).
+2. **Disabled State Clarity (`AlertRegionsAndDigestCards.kt`, `strings.xml`)**:
+   - Added `alerts_regions_map_view_unavailable` (`"Open the Map tab first to capture a view."`) beneath the disabled `Use current map view` button when `hasLastMapViewport == false` so disabled state does not rely on faded contrast alone.
+3. **Unit Test (`MotionAndTokensTest.kt`)**:
+   - Added `wcagNonTextContrastForComponentBoundariesAndStates` verifying 18 non-text boundary/state pairs across Dark and Light themes pass `>= 3.0`.
+
+### Verification (Observed Output)
+- `./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`: **BUILD SUCCESSFUL in 2m 49s** (109 actionable tasks: 28 executed, 81 up-to-date, exit code 0).
+- `:app:detekt`: Passed (0 issues).
+- `:app:testDebugUnitTest`: **58 tests, 0 failures, 0 errors, 0 skipped across 18 suites** (`MotionAndTokensTest`: 4 tests).
+- `:app:assembleDebug` and `:app:assembleRelease`: Passed.
+
+### Unverified at Runtime
+- On-device visual rendering of updated `outline`/`outlineVariant` tokens and disabled-button helper text remains unverified without a physical device or emulator.
+
 ## Accessibility Pass (2026-12-10)
 
 ### Summary of Changes

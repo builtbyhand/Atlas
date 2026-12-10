@@ -209,6 +209,7 @@
     <string name="alerts_regions_worldwide">Worldwide (all regions)</string>
     <string name="alerts_regions_active_summary">Active: %1$s</string>
     <string name="alerts_regions_use_map_view">Use current map view</string>
+    <string name="alerts_regions_map_view_unavailable">Open the Map tab first to capture a view.</string>
     <string name="alerts_regions_custom_label">Custom map view (%1$.1f°N, %2$.1f°E)</string>
     <string name="alerts_regions_clear">Worldwide</string>
     <string name="alerts_regions_excluded_note">Outages and Flights are excluded from background alerts.</string>

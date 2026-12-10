@@ -42,9 +42,36 @@ All ratios are computed using the WCAG 2.x relative luminance formula `(L1 + 0.0
 
 ---
 
-## 2. Findings & Fixes Applied
+## 2. Non-Text Contrast Table (WCAG 1.4.11, 3:1 Minimum)
+
+All ratios are computed from `AtlasDarkColorScheme` and `AtlasLightColorScheme` in `Tokens.kt` and verified by `MotionAndTokensTest.wcagNonTextContrastForComponentBoundariesAndStates`. Note: no `Slider` is currently present in the UI; the `Slider` active/inactive track token pairing (`primary` on `secondaryContainer`) is still included for token completeness.
+
+| UI Component Boundary / State | Foreground Token | Background Token | Ratio (Before) | Ratio (After) | WCAG 1.4.11 Verdict |
+|---|---|---|---|---|---|
+| Dark: Switch track ON | `primary` (`#4DA3FF`) | `surfaceVariant` (`#1A2028`) | 6.24:1 | 6.24:1 | Pass |
+| Dark: Switch track/thumb OFF | `outline` (`#2A333E` → `#758393`) | `surfaceContainerHighest` (`#212934`) | **1.12:1–1.28:1 (Fail)** | **3.79:1** | **Fixed → Pass** |
+| Dark: Outlined / unselected chip border | `outline` (`#2A333E` → `#758393`) | `surface` / `surfaceVariant` | **1.42:1 / 1.28:1 (Fail)** | **4.69:1 / 4.23:1** | **Fixed → Pass** |
+| Dark: Text-field unfocused outline | `outline` (`#2A333E` → `#758393`) | `surface` (`#12161B`) | **1.42:1 (Fail)** | **4.69:1** | **Fixed → Pass** |
+| Dark: Text-field focused outline / focus ring | `primary` (`#4DA3FF`) | `surface` (`#12161B`) | 6.92:1 | 6.92:1 | Pass |
+| Dark: Meaningful dividers | `outlineVariant` (`#212832` → `#627080`) | `surface` / `surfaceVariant` | **1.22:1 / 1.10:1 (Fail)** | **3.59:1 / 3.24:1** | **Fixed → Pass** |
+| Dark: Slider active track / focus on container | `primary` (`#4DA3FF`) | `secondaryContainer` (`#1C2B3A`) | 5.49:1 | 5.49:1 | Pass |
+| Dark: Segmented-button border (inactive / active) | `outline` (`#2A333E` → `#758393`) | `surfaceVariant` / `primaryContainer` | **1.28:1 / 1.15:1 (Fail)** | **4.23:1 / 3.10:1** | **Fixed → Pass** |
+| Light: Switch track ON | `primary` (`#0052E0`) | `surfaceVariant` (`#EAEFF4`) | 5.53:1 | 5.53:1 | Pass |
+| Light: Switch track/thumb OFF | `outline` (`#CFD7E0` → `#74808D`) | `surfaceContainerHighest` (`#E1E8F0`) | **1.07:1–1.26:1 (Fail)** | **3.26:1** | **Fixed → Pass** |
+| Light: Outlined / unselected chip border | `outline` (`#CFD7E0` → `#74808D`) | `surface` / `surfaceVariant` | **1.45:1 / 1.26:1 (Fail)** | **4.03:1 / 3.48:1** | **Fixed → Pass** |
+| Light: Text-field unfocused outline | `outline` (`#CFD7E0` → `#74808D`) | `surface` (`#FFFFFF`) | **1.45:1 (Fail)** | **4.03:1** | **Fixed → Pass** |
+| Light: Text-field focused outline / focus ring | `primary` (`#0052E0`) | `surface` (`#FFFFFF`) | 6.40:1 | 6.40:1 | Pass |
+| Light: Meaningful dividers | `outlineVariant` (`#DCE2E9` → `#798592`) | `surface` / `surfaceVariant` | **1.30:1 / 1.13:1 (Fail)** | **3.76:1 / 3.25:1** | **Fixed → Pass** |
+| Light: Slider active track / focus on container | `primary` (`#0052E0`) | `secondaryContainer` (`#DCE7F3`) | 5.11:1 | 5.11:1 | Pass |
+| Light: Segmented-button border (inactive / active) | `outline` (`#CFD7E0` → `#74808D`) | `surfaceVariant` / `primaryContainer` | **1.26:1 / 1.14:1 (Fail)** | **3.48:1 / 3.20:1** | **Fixed → Pass** |
+
+---
+
+## 3. Findings & Fixes Applied
 
 ### Color, Contrast, & Color-Independent Meaning
+- **Non-Text Outlines & Dividers**: Raised `DarkOutline` (`#2A333E` → `#758393`), `LightOutline` (`#CFD7E0` → `#74808D`), `DarkOutlineVariant` (`#212832` → `#627080`), and `LightOutlineVariant` (`#DCE2E9` → `#798592`) in `Tokens.kt` so switch OFF tracks/thumbs, chip borders, text-field outlines, segmented-button borders, and dividers all meet `>= 3.0:1` in both themes.
+- **Disabled States Beyond Contrast**: Audited disabled controls (`AlertRegionsCard` "Use current map view" button when `hasLastMapViewport == false`). Added `alerts_regions_map_view_unavailable` (`"Open the Map tab first to capture a view."`) directly beneath the button so disabled state is communicated with explicit text, not faded contrast alone.
 - **Light Primary on `surfaceVariant`**: Darkened `AtlasColors.LightPrimary` from `#0F62FE` to `#0052E0` (`4.32:1` → `5.53:1`).
 - **Severity Badges (Widget & NOAA `ScaleBadge`)**: Added `AtlasColors.severityOnColor(level)` returning `#11161C` on S1/S2/S3 and `Color.White` on S0/S4, darkened `Severity0` to `#5B6773`, and updated `ScaleBadge` in `AlertsTelemetryCards.kt` from low-contrast tinted text (`color.copy(alpha = 0.16f)`) to solid badge fills with `severityOnColor`.
 - **Markets Gain/Loss Text**: Added `AtlasColors.marketChangeColor(isPositive, isDark)` (`DarkPositive #4ADE80`, `DarkNegative #FF6B6B`, `LightPositive #137333`, `LightNegative #C5221F`) paired with explicit `+`/`-` prefixes so meaning never relies on color alone.
@@ -70,7 +97,7 @@ All ratios are computed using the WCAG 2.x relative luminance formula `(L1 + 0.0
 
 ---
 
-## 3. Unverified Without a Physical Device / Emulator
+## 4. Unverified Without a Physical Device / Emulator
 - **TalkBack traversal & live-region announcements** on real Android TalkBack focus order across `MapLibreView`, `ModalBottomSheet`s, `NavigationSuiteScaffold`, and the Glance home-screen widget.
 - **Physical keyboard Tab/Focus ring visibility** and `Enter`/`Space`/`Escape` navigation on Compose Material 3 controls and `MapLibreView`.
 - **Live rendering at `200%` system font scale** on small screens (`360dp` width) and launcher widget `2×2` / `4×2` cell bounds.

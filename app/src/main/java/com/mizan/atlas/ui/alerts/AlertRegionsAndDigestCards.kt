@@ -117,6 +117,13 @@ internal fun AlertRegionsCard(
                     )
                 }
             }
+            if (!hasLastMapViewport) {
+                Text(
+                    text = stringResource(R.string.alerts_regions_map_view_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Text(
                 text = stringResource(R.string.alerts_regions_excluded_note),

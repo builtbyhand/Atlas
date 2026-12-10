@@ -61,6 +61,64 @@ class MotionAndTokensTest {
         }
     }
 
+    @Test
+    fun wcagNonTextContrastForComponentBoundariesAndStates() {
+        val pairs = listOf(
+            // Switch ON track
+            "Dark switch ON on surface" to (AtlasDarkColorScheme.primary to AtlasDarkColorScheme.surface),
+            "Dark switch ON on surfaceVariant" to (
+                AtlasDarkColorScheme.primary to AtlasDarkColorScheme.surfaceVariant
+                ),
+            "Light switch ON on surface" to (AtlasLightColorScheme.primary to AtlasLightColorScheme.surface),
+            "Light switch ON on surfaceVariant" to (
+                AtlasLightColorScheme.primary to AtlasLightColorScheme.surfaceVariant
+                ),
+            // Switch OFF border & thumb
+            "Dark switch OFF outline on surfaceContainerHighest" to (
+                AtlasDarkColorScheme.outline to AtlasDarkColorScheme.surfaceContainerHighest
+                ),
+            "Light switch OFF outline on surfaceContainerHighest" to (
+                AtlasLightColorScheme.outline to AtlasLightColorScheme.surfaceContainerHighest
+                ),
+            // Outlined / unselected chips, text-field unfocused outlines, segmented-button borders
+            "Dark outline on surface" to (AtlasDarkColorScheme.outline to AtlasDarkColorScheme.surface),
+            "Dark outline on surfaceVariant" to (
+                AtlasDarkColorScheme.outline to AtlasDarkColorScheme.surfaceVariant
+                ),
+            "Light outline on surface" to (AtlasLightColorScheme.outline to AtlasLightColorScheme.surface),
+            "Light outline on surfaceVariant" to (
+                AtlasLightColorScheme.outline to AtlasLightColorScheme.surfaceVariant
+                ),
+            "Dark segmented active border" to (
+                AtlasDarkColorScheme.outline to AtlasDarkColorScheme.primaryContainer
+                ),
+            "Light segmented active border" to (
+                AtlasLightColorScheme.outline to AtlasLightColorScheme.primaryContainer
+                ),
+            // Dividers (outlineVariant)
+            "Dark divider on surface" to (AtlasDarkColorScheme.outlineVariant to AtlasDarkColorScheme.surface),
+            "Dark divider on surfaceVariant" to (
+                AtlasDarkColorScheme.outlineVariant to AtlasDarkColorScheme.surfaceVariant
+                ),
+            "Light divider on surface" to (AtlasLightColorScheme.outlineVariant to AtlasLightColorScheme.surface),
+            "Light divider on surfaceVariant" to (
+                AtlasLightColorScheme.outlineVariant to AtlasLightColorScheme.surfaceVariant
+                ),
+            // Focus indicators & Slider active track
+            "Dark focus/slider primary on secondaryContainer" to (
+                AtlasDarkColorScheme.primary to AtlasDarkColorScheme.secondaryContainer
+                ),
+            "Light focus/slider primary on secondaryContainer" to (
+                AtlasLightColorScheme.primary to AtlasLightColorScheme.secondaryContainer
+                ),
+        )
+
+        pairs.forEach { (label, pair) ->
+            val ratio = contrastRatio(pair.first, pair.second)
+            assertTrue("$label non-text contrast $ratio < 3.0", ratio >= 3.0)
+        }
+    }
+
     private fun contrastRatio(fg: Color, bg: Color): Double {
         val l1 = relativeLuminance(fg)
         val l2 = relativeLuminance(bg)
