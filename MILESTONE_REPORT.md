@@ -1,5 +1,12 @@
 # Milestone Report
 
+## M10b Widget Design Proposal (Awaiting Approval) (2026-12-10)
+
+- **Design Proposal (`DESIGN_SPEC.md` Section 6, `DECISIONS.md`)**:
+  - Proposed a **Jetpack Glance (`1.2.0`, stable)** home-screen widget with `SizeMode.Responsive` (`2×2` compact with top 2 events; `4×2` wide with top 3 events, active region label, and Data Saver indicator).
+  - Specified `AtlasColors` dark/light `ColorProviders`, `S0`–`S4` severity badges, empty/offline/Data Saver states, Room-only reads (`24 h` recency cutoff, region-filtered), `30-min` WorkManager refresh (respecting Data Saver and Android's `30-min` `updatePeriodMillis` / `15-min` WorkManager minimums), and `MainActivity` deep-link tap actions (`EXTRA_OPEN_FEATURE_ID` / `EXTRA_OPEN_EVENTS`).
+  - **Stopped for approval** before adding Glance dependencies, widget code, or unit tests.
+
 ## M10a Round 2 Fixes (Visible Bounds Split, 360°+ Worldwide Bounds & No Duplicate Deferred Digest) (2026-12-10)
 
 - **Scope & Behaviour**:

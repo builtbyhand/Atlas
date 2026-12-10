@@ -30,3 +30,26 @@
 - **Space Weather Status Card:** Placed at the top of `AlertsScreen` (first card in the `LazyColumn`, `12dp` radius, `SurfaceVariant` / `Outline` hairline) using tabular numerals (`tnum`) for `Kp` index, NOAA `G`/`S`/`R` scale badges, and a 3-day outlook, keeping `Map` free of persistent telemetry cards.
 - **Tsunami Bulletins Card & Conditional Map Banner:** Placed on `AlertsScreen` below Space Weather showing `"No active tsunami messages"` when empty or active bulletins (type, region, time, source link) when non-empty; a compact alert banner appears in `MapTopOverlay` **only** when active tsunami messages exist.
 - **Point Weather on Map Long-Press:** Triggered exclusively by a map long-press (one request per long-press, separate from dot/cluster taps). Opens in the adaptive detail surface (`ModalBottomSheet` on Compact, `360dp` side pane on Medium/Expanded, bottom pane on tabletop), displaying loading/error/offline states, current conditions + 3-day forecast in `UnitsPreference` (`Metric`/`Imperial`), and Open-Meteo CC BY 4.0 attribution.
+
+## 6. M10b Home-Screen Widget Design Proposal
+- **Framework Choice — Jetpack Glance (`1.2.0`, Stable):** Verified `androidx.glance:glance-appwidget:1.2.0` and `glance-material3:1.2.0` (stable since 2026-08-26; `GlanceAppWidget`, `GlanceTheme`, `SizeMode.Responsive`). Chosen over classic `AppWidgetProvider` + XML `RemoteViews` because Glance provides declarative Compose-style responsive layouts (`SizeMode.Responsive`), `ColorProviders` for automatic light/dark theming, and `actionStartActivity` deep links without duplicating layout XML across breakpoints.
+- **Size Options (`SizeMode.Responsive`):**
+  - **Compact (`2×2`, ~`110dp × 110dp` min):** Header (`Atlas` + compact last-updated timestamp, e.g. `14:20` or relative age) + top **2** recent events (severity badge + 1-line title).
+  - **Wide (`4×2`, ~`250dp × 110dp` min):** Header (`Atlas` + active region label / `"Worldwide"` + last-updated timestamp + Data Saver indicator if active) + top **3** recent events (severity badge + title + layer/relative time).
+- **Typography, Colors & Severity Badges:**
+  - Uses existing `AtlasColors` tokens via Glance `ColorProviders`:
+    - **Dark:** Background `#0B0E11`, Surface `#12161B`, Surface Variant `#1A2028`, Hairline `#2A333E`, On-Surface `#E8EDF2`, On-Surface Variant `#9AA6B2`, Accent `#4DA3FF`.
+    - **Light:** Background `#F4F6F8`, Surface `#FFFFFF`, Surface Variant `#EAEFF4`, Hairline `#CFD7E0`, On-Surface `#11161C`, On-Surface Variant `#4E5A66`, Accent `#0F62FE`.
+  - **Severity Badges (`S0`–`S4`):** Same scale (`0: #6E7B88`, `1: #2E9E6B`, `2: #D99B26`, `3: #E06324`, `4: #D93636`) rendered as a high-contrast pill with `S0`–`S4` text (never color alone).
+  - **Typography:** System sans-serif (Glance `RemoteViews` constraint) in sentence case, `12dp` outer corner radius, `12dp` internal padding, `4dp`/`8dp` gaps, tabular numerals (`tnum`) where supported, and TalkBack `contentDescription` on every row and header.
+- **Light & Dark Behaviour:** Automatic via `GlanceTheme` `ColorProviders(light = ..., dark = ...)` (follows system day/night on launcher, independent of in-app override if launcher is system-themed).
+- **Empty, Offline & Data Saver States:**
+  - **Empty:** Shows `"No recent events in selected regions"` (or `"Tap to sync events"` if cache is empty) with a tap action opening the app.
+  - **Offline / Cached:** Widget reads **only from Room** (zero network calls inside `provideGlance`), so cached events render immediately offline alongside the last-updated timestamp; if Data Saver is enabled, background WorkManager refreshes pause and a calm `"Data Saver"` label appears in the `4×2` header.
+- **Tap Behaviour (Deep Link):**
+  - Tapping the widget header or empty state opens `MainActivity` to `MapRoute` (Events list via `EXTRA_OPEN_EVENTS`).
+  - Tapping an event row opens `MainActivity` with `EXTRA_OPEN_FEATURE_ID = feature.id`, flying the map to that event and opening its detail sheet (reusing the existing `MainActivity` intent-extra pattern).
+- **Data Refresh & Filtering Rules:**
+  - **Room-only reads** in `GlanceAppWidget`; **WorkManager** refreshes Room layers on a **30-minute** `PeriodicWorkRequest` (`NetworkType.CONNECTED`, skipped when Data Saver is on; Android clamps `updatePeriodMillis` to a 30-min minimum and WorkManager `PeriodicWorkRequest` to a 15-min minimum, with no polling loops).
+  - **Age Cutoff & Regions:** Shows events from the last **24 hours** (`timeEpochMs >= now - 24h`, matching Daily Digest lookback) filtered by the user's `AlertPreferences` selected regions (or worldwide if empty), sorted by severity descending then recency descending.
+  - **Preview Image:** Original vector/XML widget preview (`appwidget-provider` `previewLayout` / `previewImage`) matching the dark `12dp` card aesthetic.
