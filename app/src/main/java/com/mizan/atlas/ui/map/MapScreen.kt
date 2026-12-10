@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -69,7 +71,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -711,9 +716,17 @@ private fun LayerSheetContent(
                 trailingContent = {
                     Switch(
                         checked = enabled,
-                        onCheckedChange = { onToggleLayer(layer) },
+                        onCheckedChange = null,
                     )
                 },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
+                    .toggleable(
+                        value = enabled,
+                        role = Role.Switch,
+                        onValueChange = { onToggleLayer(layer) },
+                    ),
             )
         }
     }
@@ -793,7 +806,9 @@ private fun MapErrorBanner(error: String, onRefresh: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.padding(horizontal = AtlasSpacing.md),
+        modifier = Modifier
+            .padding(horizontal = AtlasSpacing.md)
+            .semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
@@ -804,8 +819,12 @@ private fun MapErrorBanner(error: String, onRefresh: () -> Unit) {
                 text = error,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false),
             )
-            OutlinedButton(onClick = onRefresh) {
+            OutlinedButton(
+                onClick = onRefresh,
+                modifier = Modifier.defaultMinSize(minHeight = AtlasSpacing.minTouchTarget),
+            ) {
                 Text(text = stringResource(R.string.state_retry))
             }
         }

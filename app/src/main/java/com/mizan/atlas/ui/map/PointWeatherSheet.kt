@@ -28,7 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.mizan.atlas.BuildConfig
@@ -254,10 +257,12 @@ internal fun TsunamiAlertBanner(
         shape = MaterialTheme.shapes.small,
         modifier = modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
             .padding(horizontal = AtlasSpacing.md)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .let { mod ->
                 val url = message.url
-                if (!url.isNullOrBlank()) mod.clickable { uriHandler.openUri(url) } else mod
+                if (!url.isNullOrBlank()) mod.clickable(role = Role.Button) { uriHandler.openUri(url) } else mod
             },
     ) {
         Row(
@@ -277,7 +282,7 @@ internal fun TsunamiAlertBanner(
                 text = stringResource(R.string.alerts_tsunami_banner, message.type, message.region),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

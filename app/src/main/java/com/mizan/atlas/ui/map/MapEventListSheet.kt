@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.mizan.atlas.R
 import com.mizan.atlas.data.map.EventSortOrder
@@ -177,7 +178,7 @@ private fun EventListItemRow(
         headlineContent = {
             Text(
                 text = item.title,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -186,7 +187,7 @@ private fun EventListItemRow(
                 text = "${item.source} • $layerLabel • $timeLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -194,6 +195,6 @@ private fun EventListItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
     )
 }

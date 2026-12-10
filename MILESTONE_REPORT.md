@@ -1,5 +1,33 @@
 # Milestone Report
 
+## Accessibility Pass (2026-12-10)
+
+### Summary of Changes
+- **Contrast & Color-Independent Status (`Tokens.kt`, `AtlasWidgetTheme.kt`, `AtlasWidget.kt`, `AlertsTelemetryCards.kt`, `MarketsScreen.kt`)**:
+  - Darkened `LightPrimary` (`#0F62FE` → `#0052E0`, raising `LightPrimary` on `LightSurfaceVariant` from `4.32:1` to `5.53:1`) and `Severity0` (`#6E7B88` → `#5B6773`, raising white-on-S0 from `4.33:1` to `5.78:1`).
+  - Added `AtlasColors.severityOnColor` (`#11161C` on S1/S2/S3, `#FFFFFF` on S0/S4) and applied it to `AtlasWidget` severity badges and `AlertsTelemetryCards.ScaleBadge` (fixing S0–S3 badge contrast from `2.42:1`–`4.33:1` to `4.63:1`–`7.50:1`).
+  - Added `AtlasColors.marketChangeColor` (`DarkPositive #4ADE80`, `DarkNegative #FF6B6B`, `LightPositive #137333`, `LightNegative #C5221F`) for Markets gain/loss text (`5.01:1`–`9.41:1`).
+- **TalkBack Semantics, Roles, Headings & Live Regions**:
+  - Added `heading()` on `AtlasTopBar` title; `Role.Switch` + unified `Modifier.toggleable` rows on `MapScreen` (`LayerSheetContent`), `SettingsScreen` (`SettingsToggleRow`), `AlertsScreen`, and `AlertRegionsAndDigestCards`.
+  - Added `Role.Button` on clickable rows/banners in `MapClusterSheet`, `MapEventListSheet`, `FeedScreen`, and `PointWeatherSheet`.
+  - Added `LiveRegionMode.Polite` (`StateHost` loading/empty/offline, `TsunamiAlertBanner`) and `LiveRegionMode.Assertive` (`StateHost.ErrorState`, `MapScreen.MapErrorBanner`).
+  - Added `map_canvas_cd` content description on `MapLibreView` directing TalkBack users to the accessible Events list (`MapEventListSheet`).
+- **Touch Targets (`48dp`) & `200%` Font Scaling**:
+  - Enforced `AtlasSpacing.minTouchTarget` on `MapClusterSheet` close button, `FeedScreen` search-clear/back buttons, `MapPanelActions` `FiltersOnPill`, `MapScreen.MapErrorBanner` retry button, `PointWeatherSheet.TsunamiAlertBanner`, and all toggle rows.
+  - Switched `SettingsScreen` Theme/Units chip rows to `FlowRow`, relaxed `maxLines = 1` → `2` on list/banner text, and added `fontScale = 1.0f / 1.5f / 2.0f` previews in `SettingsScreen.kt`.
+- **Documentation & Tests (`ACCESSIBILITY.md`, `MotionAndTokensTest.kt`)**:
+  - Documented the full WCAG AA contrast table, findings, and unverified runtime items in `ACCESSIBILITY.md`.
+  - Added `MotionAndTokensTest.wcagAaContrastForCoreAndSeverityTokens` verifying all core, severity badge, and Markets color pairings pass `>= 4.5:1`.
+
+### Verification (Observed Output)
+- `./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`: **BUILD SUCCESSFUL in 2m 15s** (109 actionable tasks: 48 executed, 61 up-to-date, exit code 0).
+- `:app:detekt`: Passed (0 issues).
+- `:app:testDebugUnitTest`: **57 tests, 0 failures, 0 errors, 0 skipped across 18 suites** (`MotionAndTokensTest`: 3 tests).
+- `:app:assembleDebug` and `:app:assembleRelease`: Passed.
+
+### Unverified at Runtime
+- TalkBack traversal & live-region announcements, physical keyboard Tab/focus ring visibility, `200%` system font scale layout on device, and `Animator duration scale = 0` runtime behavior remain unverified without a physical device or emulator.
+
 ## M10b Review Fixes (2026-12-10)
 
 ### Summary of Changes

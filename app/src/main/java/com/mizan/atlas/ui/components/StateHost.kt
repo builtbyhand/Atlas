@@ -24,6 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.mizan.atlas.R
 import com.mizan.atlas.ui.theme.AtlasSpacing
@@ -74,8 +78,14 @@ fun <T> StateHost(
 
 @Composable
 private fun ShimmerPlaceholder(modifier: Modifier = Modifier) {
+    val loadingCd = stringResource(R.string.state_loading)
     Column(
-        modifier = modifier.padding(AtlasSpacing.md),
+        modifier = modifier
+            .padding(AtlasSpacing.md)
+            .semantics {
+                contentDescription = loadingCd
+                liveRegion = LiveRegionMode.Polite
+            },
         verticalArrangement = Arrangement.spacedBy(AtlasSpacing.sm),
     ) {
         repeat(4) { index ->
@@ -97,7 +107,12 @@ private fun EmptyState(
     onAction: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.padding(AtlasSpacing.lg), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .padding(AtlasSpacing.lg)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             modifier = Modifier.widthIn(max = AtlasSpacing.compactMessageMaxWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -119,7 +134,12 @@ private fun ErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.padding(AtlasSpacing.lg), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .padding(AtlasSpacing.lg)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             modifier = Modifier.widthIn(max = AtlasSpacing.compactMessageMaxWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -141,7 +161,9 @@ private fun ErrorState(
 private fun OfflineBanner(ageLabel: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = AtlasSpacing.md, vertical = AtlasSpacing.xs),

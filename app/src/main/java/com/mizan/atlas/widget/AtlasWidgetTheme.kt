@@ -43,10 +43,6 @@ internal fun AtlasWidgetTheme(content: @Composable () -> Unit) {
     )
 }
 
-internal fun widgetSeverityColor(severity: Int): Color = when (severity.coerceIn(0, 4)) {
-    4 -> AtlasColors.Severity4
-    3 -> AtlasColors.Severity3
-    2 -> AtlasColors.Severity2
-    1 -> AtlasColors.Severity1
-    else -> AtlasColors.Severity0
-}
+internal fun widgetSeverityColor(severity: Int): Color = AtlasColors.severityColor(severity)
+
+internal fun widgetSeverityOnColor(severity: Int): Color = AtlasColors.severityOnColor(severity)

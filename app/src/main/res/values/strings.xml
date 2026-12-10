@@ -250,5 +250,7 @@
     </plurals>
     <string name="weather_code_thunderstorm">Thunderstorm</string>
     <string name="weather_code_cloudy">Cloudy</string>
+    <string name="state_loading">Loading content</string>
+    <string name="map_canvas_cd">Interactive world hazard map. Open Events list for an accessible list of events.</string>
     <string name="debug_overlay_label">DEBUG: %1$s | %2$s</string>
 </resources>

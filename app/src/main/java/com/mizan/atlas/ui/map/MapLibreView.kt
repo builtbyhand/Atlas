@@ -26,6 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -135,19 +138,15 @@ fun MapLibreView(
         onFlyToConsumed = currentOnFlyToConsumed,
     )
 
-    MapLibreSnapshotEffect(
-        mapLibreMap = mapLibreMap,
-        snapshotRequestToken = snapshotRequestToken,
-        onSnapshotCaptured = currentOnSnapshotCaptured,
-    )
+    MapLibreSnapshotEffect(mapLibreMap, snapshotRequestToken, currentOnSnapshotCaptured)
 
+    val mapCanvasDesc = stringResource(com.mizan.atlas.R.string.map_canvas_cd)
     AndroidView(
         factory = {
             mapView.apply {
+                contentDescription = mapCanvasDesc
                 attachDiagnosticListeners(this)
-                setOnGenericMotionListener { _, event ->
-                    handleScrollWheelZoom(mapLibreMap, event)
-                }
+                setOnGenericMotionListener { _, event -> handleScrollWheelZoom(mapLibreMap, event) }
                 getMapAsync { map ->
                     mapLibreMap = map
                     configureInitialMap(
@@ -165,7 +164,9 @@ fun MapLibreView(
                 }
             }
         },
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .semantics { contentDescription = mapCanvasDesc },
     )
 }
 

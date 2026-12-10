@@ -236,7 +236,7 @@ private fun WidgetEventRow(
             Text(
                 text = "S${event.severity}",
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
+                    color = ColorProvider(widgetSeverityOnColor(event.severity)),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 ),

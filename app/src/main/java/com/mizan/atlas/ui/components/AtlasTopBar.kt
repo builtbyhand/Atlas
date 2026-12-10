@@ -16,6 +16,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import com.mizan.atlas.ui.theme.AtlasSpacing
 
@@ -26,7 +28,12 @@ fun AtlasTopBar(
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
-        title = { Text(text = stringResource(titleRes)) },
+        title = {
+            Text(
+                text = stringResource(titleRes),
+                modifier = Modifier.semantics { heading() },
+            )
+        },
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,

@@ -32,14 +32,19 @@ object AtlasColors {
     val LightOutline = Color(0xFFCFD7E0)
     val LightOnSurface = Color(0xFF11161C)
     val LightOnSurfaceVariant = Color(0xFF4E5A66)
-    val LightPrimary = Color(0xFF0F62FE)
+    val LightPrimary = Color(0xFF0052E0)
     val LightOnPrimary = Color(0xFFFFFFFF)
 
-    val Severity0 = Color(0xFF6E7B88)
+    val Severity0 = Color(0xFF5B6773)
     val Severity1 = Color(0xFF2E9E6B)
     val Severity2 = Color(0xFFD99B26)
     val Severity3 = Color(0xFFE06324)
     val Severity4 = Color(0xFFD93636)
+
+    val DarkPositive = Color(0xFF4ADE80)
+    val LightPositive = Color(0xFF137333)
+    val DarkNegative = Color(0xFFFF6B6B)
+    val LightNegative = Color(0xFFC5221F)
 
     val LayerEarthquake = Color(0xFF38BDF8)
     val LayerWildfire = Color(0xFFFB923C)
@@ -87,6 +92,18 @@ object AtlasColors {
         2 -> Severity2
         3 -> Severity3
         else -> Severity4
+    }
+
+    fun severityOnColor(level: Int): Color = when (level.coerceIn(0, 4)) {
+        1, 2, 3 -> LightOnSurface
+        else -> Color.White
+    }
+
+    fun marketChangeColor(isPositive: Boolean, isDark: Boolean): Color = when {
+        isPositive && isDark -> DarkPositive
+        isPositive -> LightPositive
+        isDark -> DarkNegative
+        else -> LightNegative
     }
 }
 

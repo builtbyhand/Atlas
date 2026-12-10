@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -238,7 +240,14 @@ private fun MonitoringCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(AtlasSpacing.md)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
+                    .toggleable(
+                        value = enabled,
+                        role = Role.Switch,
+                        onValueChange = onToggle,
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -247,7 +256,7 @@ private fun MonitoringCard(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
-                Switch(checked = enabled, onCheckedChange = onToggle)
+                Switch(checked = enabled, onCheckedChange = null)
             }
             Spacer(modifier = Modifier.height(AtlasSpacing.xs))
             FilledTonalButton(onClick = onCheckNow) {
@@ -328,7 +337,20 @@ private fun QuietHoursCard(
                 modifier = Modifier.semantics { heading() },
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
+                    .toggleable(
+                        value = preferences.quietHoursEnabled,
+                        role = Role.Switch,
+                        onValueChange = {
+                            onSetQuietHours(
+                                it,
+                                preferences.quietStartHourLocal,
+                                preferences.quietEndHourLocal,
+                            )
+                        },
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -339,13 +361,7 @@ private fun QuietHoursCard(
                 )
                 Switch(
                     checked = preferences.quietHoursEnabled,
-                    onCheckedChange = {
-                        onSetQuietHours(
-                            it,
-                            preferences.quietStartHourLocal,
-                            preferences.quietEndHourLocal,
-                        )
-                    },
+                    onCheckedChange = null,
                 )
             }
             QuietHourPickerRow(

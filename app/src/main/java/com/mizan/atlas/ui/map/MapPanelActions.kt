@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
@@ -194,13 +195,19 @@ private fun FiltersOnPill(onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.semantics { contentDescription = filtersOnDesc },
+        modifier = Modifier
+            .defaultMinSize(minWidth = AtlasSpacing.minTouchTarget, minHeight = AtlasSpacing.minTouchTarget)
+            .semantics { contentDescription = filtersOnDesc },
     ) {
-        Text(
-            text = stringResource(R.string.map_filters_on),
-            style = MaterialTheme.typography.labelMedium,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier.padding(horizontal = AtlasSpacing.sm, vertical = AtlasSpacing.xs),
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.map_filters_on),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 

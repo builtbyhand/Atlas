@@ -4,11 +4,14 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -127,6 +132,7 @@ fun SettingsContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PreferencesCard(
     state: AppSettings,
@@ -150,7 +156,10 @@ private fun PreferencesCard(
                 text = stringResource(R.string.settings_theme_title),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xxs),
+            ) {
                 for (option in ThemePreference.entries) {
                     FilterChip(
                         selected = state.theme == option,
@@ -163,7 +172,10 @@ private fun PreferencesCard(
                 text = stringResource(R.string.settings_units_title),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AtlasSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AtlasSpacing.xxs),
+            ) {
                 for (option in UnitsPreference.entries) {
                     FilterChip(
                         selected = state.units == option,
@@ -199,7 +211,14 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -211,7 +230,7 @@ private fun SettingsToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -331,6 +350,9 @@ private fun SettingsMediumLightPreview() {
 }
 
 @Preview(name = "Settings Expanded Dark", widthDp = 1100, heightDp = 700, showBackground = true)
+@Preview(name = "Settings Compact 1.0x", widthDp = 360, heightDp = 780, fontScale = 1.0f, showBackground = true)
+@Preview(name = "Settings Compact 1.5x", widthDp = 360, heightDp = 780, fontScale = 1.5f, showBackground = true)
+@Preview(name = "Settings Compact 2.0x", widthDp = 360, heightDp = 780, fontScale = 2.0f, showBackground = true)
 @Composable
 private fun SettingsExpandedDarkPreview() {
     AtlasTheme(darkTheme = true) {

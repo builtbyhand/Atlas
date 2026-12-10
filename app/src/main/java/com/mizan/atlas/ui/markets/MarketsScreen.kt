@@ -57,6 +57,7 @@ import com.mizan.atlas.ui.components.atlasListContentPadding
 import com.mizan.atlas.ui.theme.AtlasColors
 import com.mizan.atlas.ui.theme.AtlasSpacing
 import com.mizan.atlas.ui.theme.AtlasTheme
+import com.mizan.atlas.ui.theme.LocalIsDarkTheme
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
@@ -234,11 +235,10 @@ private fun MarketsSeriesList(
 
 @Composable
 private fun MarketSeriesCard(item: MarketSeries) {
-    val changeColor = if (item.changePercent >= 0.0) {
-        AtlasColors.Severity1
-    } else {
-        AtlasColors.Severity4
-    }
+    val changeColor = AtlasColors.marketChangeColor(
+        isPositive = item.changePercent >= 0.0,
+        isDark = LocalIsDarkTheme.current,
+    )
     val changePrefix = if (item.changePercent >= 0.0) "+" else ""
 
     Card(
@@ -262,7 +262,7 @@ private fun MarketSeriesCard(item: MarketSeries) {
                         text = item.name,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

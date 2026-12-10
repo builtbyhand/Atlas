@@ -114,15 +114,15 @@ internal fun SpaceWeatherCard(
 
 @Composable
 private fun ScaleBadge(label: String, entry: SpaceWeatherScale) {
-    val color = AtlasColors.severityColor(entry.scale.coerceIn(0, 4))
+    val level = entry.scale.coerceIn(0, 4)
     Surface(
-        color = color.copy(alpha = 0.16f),
+        color = AtlasColors.severityColor(level),
         shape = MaterialTheme.shapes.small,
     ) {
         Text(
             text = "$label · ${entry.text}",
             style = MaterialTheme.typography.labelSmall,
-            color = color,
+            color = AtlasColors.severityOnColor(level),
             modifier = Modifier.padding(horizontal = AtlasSpacing.xs, vertical = AtlasSpacing.xxs),
         )
     }

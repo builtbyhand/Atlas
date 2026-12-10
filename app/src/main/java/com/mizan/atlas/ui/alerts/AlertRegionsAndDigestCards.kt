@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.mizan.atlas.R
@@ -162,7 +165,16 @@ internal fun DailyDigestCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(AtlasSpacing.md)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = AtlasSpacing.minTouchTarget)
+                    .toggleable(value = preferences.dailyDigestEnabled, role = Role.Switch) { enabled ->
+                        onSetDailyDigest(
+                            enabled,
+                            preferences.dailyDigestHourLocal,
+                            preferences.dailyDigestMinuteLocal,
+                        )
+                    },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -180,13 +192,7 @@ internal fun DailyDigestCard(
                 }
                 Switch(
                     checked = preferences.dailyDigestEnabled,
-                    onCheckedChange = { enabled ->
-                        onSetDailyDigest(
-                            enabled,
-                            preferences.dailyDigestHourLocal,
-                            preferences.dailyDigestMinuteLocal,
-                        )
-                    },
+                    onCheckedChange = null,
                 )
             }
             if (preferences.dailyDigestEnabled) {
