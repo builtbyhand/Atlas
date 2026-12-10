@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 object AlertScheduler {
     private const val PERIODIC_WORK_NAME = "atlas_background_hazard_checks"
     private const val DAILY_DIGEST_WORK_NAME = "atlas_daily_digest"
+    private const val WIDGET_REFRESH_WORK_NAME = "atlas_widget_refresh"
     const val KEY_QUIET_DEFERRED = "quiet_deferred"
 
     fun ensurePeriodicChecks(context: Context, enabled: Boolean) {
@@ -79,6 +80,25 @@ object AlertScheduler {
         WorkManager.getInstance(context).enqueueUniqueWork(
             DAILY_DIGEST_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    fun ensureWidgetRefresh(context: Context, enabled: Boolean) {
+        val workManager = WorkManager.getInstance(context)
+        if (!enabled) {
+            workManager.cancelUniqueWork(WIDGET_REFRESH_WORK_NAME)
+            return
+        }
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<AtlasWidgetWorker>(30, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            WIDGET_REFRESH_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
     }

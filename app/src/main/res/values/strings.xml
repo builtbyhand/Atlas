@@ -228,6 +228,17 @@
     <string name="alerts_digest_picker_title">Choose digest time</string>
     <string name="alerts_digest_notif_title">Daily Atlas digest: %1$d matching events</string>
     <string name="alerts_conflict_digest_only">Conflict (digest only)</string>
+    <string name="widget_description">Recent severe events from your Atlas cache</string>
+    <string name="widget_title">Atlas</string>
+    <string name="widget_worldwide">Worldwide</string>
+    <string name="widget_regions_count">%1$d regions</string>
+    <string name="widget_custom_region">Custom region</string>
+    <string name="widget_data_saver">Data Saver</string>
+    <string name="widget_empty_filtered">No recent events in selected regions</string>
+    <string name="widget_empty_sync">Tap to sync events</string>
+    <string name="widget_not_synced">Not synced</string>
+    <string name="widget_open_events_desc">Open Atlas events list</string>
+    <string name="widget_open_event_desc">Open %1$s in Atlas</string>
     <string name="weather_code_thunderstorm">Thunderstorm</string>
     <string name="weather_code_cloudy">Cloudy</string>
     <string name="debug_overlay_label">DEBUG: %1$s | %2$s</string>

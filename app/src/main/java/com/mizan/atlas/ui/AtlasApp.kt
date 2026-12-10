@@ -90,10 +90,11 @@ private val topLevelDestinations = listOf(
 @Composable
 private fun OpenEventsNavigationEffect(
     openEventsOnStart: Boolean,
+    openFeatureIdOnStart: String?,
     navController: androidx.navigation.NavHostController,
 ) {
-    androidx.compose.runtime.LaunchedEffect(openEventsOnStart) {
-        if (openEventsOnStart) {
+    androidx.compose.runtime.LaunchedEffect(openEventsOnStart, openFeatureIdOnStart) {
+        if (openEventsOnStart || openFeatureIdOnStart != null) {
             navController.navigate(MapRoute) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                 launchSingleTop = true
@@ -108,10 +109,12 @@ fun AtlasApp(
     showDebugOverlay: Boolean = false,
     openEventsOnStart: Boolean = false,
     onOpenEventsConsumed: () -> Unit = {},
+    openFeatureIdOnStart: String? = null,
+    onOpenFeatureConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
-    OpenEventsNavigationEffect(openEventsOnStart = openEventsOnStart, navController = navController)
+    OpenEventsNavigationEffect(openEventsOnStart, openFeatureIdOnStart, navController)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val reducedMotion = rememberReducedMotion()
@@ -166,20 +169,14 @@ fun AtlasApp(
                         isTabletopPosture = foldPosture == "Tabletop",
                         openEventsOnStart = openEventsOnStart,
                         onOpenEventsConsumed = onOpenEventsConsumed,
+                        openFeatureIdOnStart = openFeatureIdOnStart,
+                        onOpenFeatureConsumed = onOpenFeatureConsumed,
                     )
                 }
-                composable<FeedRoute> {
-                    FeedScreen()
-                }
-                composable<MarketsRoute> {
-                    MarketsScreen()
-                }
-                composable<AlertsRoute> {
-                    AlertsScreen()
-                }
-                composable<SettingsRoute> {
-                    SettingsScreen()
-                }
+                composable<FeedRoute> { FeedScreen() }
+                composable<MarketsRoute> { MarketsScreen() }
+                composable<AlertsRoute> { AlertsScreen() }
+                composable<SettingsRoute> { SettingsScreen() }
             }
         }
     }

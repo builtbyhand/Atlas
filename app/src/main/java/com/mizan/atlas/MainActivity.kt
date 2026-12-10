@@ -15,6 +15,7 @@ import com.mizan.atlas.data.settings.SettingsRepository
 import com.mizan.atlas.data.settings.ThemePreference
 import com.mizan.atlas.ui.AtlasApp
 import com.mizan.atlas.ui.theme.AtlasTheme
+import com.mizan.atlas.widget.AtlasWidget
 import com.mizan.atlas.workers.AlertNotificationHelper
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -26,10 +27,12 @@ class MainActivity : ComponentActivity() {
     lateinit var settingsRepository: SettingsRepository
 
     private var openEventsOnStart by mutableStateOf(false)
+    private var openFeatureIdOnStart by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openEventsOnStart = intent?.getBooleanExtra(AlertNotificationHelper.EXTRA_OPEN_EVENTS, false) == true
+        openFeatureIdOnStart = intent?.getStringExtra(AtlasWidget.EXTRA_OPEN_FEATURE_ID)
         enableEdgeToEdge()
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(
@@ -45,6 +48,8 @@ class MainActivity : ComponentActivity() {
                     showDebugOverlay = BuildConfig.DEBUG && settings.debugOverlayEnabled,
                     openEventsOnStart = openEventsOnStart,
                     onOpenEventsConsumed = { openEventsOnStart = false },
+                    openFeatureIdOnStart = openFeatureIdOnStart,
+                    onOpenFeatureConsumed = { openFeatureIdOnStart = null },
                 )
             }
         }
@@ -54,6 +59,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(AlertNotificationHelper.EXTRA_OPEN_EVENTS, false)) {
             openEventsOnStart = true
+        }
+        intent.getStringExtra(AtlasWidget.EXTRA_OPEN_FEATURE_ID)?.let { featureId ->
+            openFeatureIdOnStart = featureId
         }
     }
 }

@@ -92,6 +92,8 @@ fun MapScreen(
     isTabletopPosture: Boolean = false,
     openEventsOnStart: Boolean = false,
     onOpenEventsConsumed: () -> Unit = {},
+    openFeatureIdOnStart: String? = null,
+    onOpenFeatureConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MapViewModel = hiltViewModel(),
 ) {
@@ -101,6 +103,12 @@ fun MapScreen(
         if (openEventsOnStart) {
             viewModel.setOpenPanel(MapPanel.EVENTS)
             onOpenEventsConsumed()
+        }
+    }
+    LaunchedEffect(openFeatureIdOnStart) {
+        if (openFeatureIdOnStart != null) {
+            viewModel.selectFeature(openFeatureIdOnStart)
+            onOpenFeatureConsumed()
         }
     }
     MapScreenContent(

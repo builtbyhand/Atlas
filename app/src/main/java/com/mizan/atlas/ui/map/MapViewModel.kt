@@ -371,7 +371,28 @@ class MapViewModel @Inject constructor(
                 ?.toDetailFeature(state.flightsUpdatedAtIso)
         } else {
             uiState.value.features.firstOrNull { it.id == featureId }
-        } ?: return
+        }
+        if (feature == null) {
+            viewModelScope.launch {
+                val cached = repository.observeFeatures(MapLayer.entries.map { it.id }.toSet())
+                    .first()
+                    .firstOrNull { it.id == featureId } ?: return@launch
+                val layer = MapLayer.entries.firstOrNull { it.id == cached.layer }
+                controls.update {
+                    it.copy(
+                        enabledLayers = if (layer != null) it.enabledLayers + layer else it.enabledLayers,
+                        selectedFeature = cached,
+                        clusterFeatureIds = emptyList(),
+                        isLayerSheetOpen = false,
+                        isFilterSheetOpen = false,
+                        isEventListOpen = false,
+                        pointWeatherState = PointWeatherUiState.Hidden,
+                        flyToTarget = CameraFlyTarget(lon = cached.lon, lat = cached.lat),
+                    )
+                }
+            }
+            return
+        }
         controls.update {
             it.copy(
                 selectedFeature = feature,

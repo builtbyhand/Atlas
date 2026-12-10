@@ -1,5 +1,25 @@
 # Milestone Report
 
+## M10b: Jetpack Glance Home-Screen Widget (2026-12-10)
+
+### Summary of Changes
+- **Dependencies (`gradle/libs.versions.toml`, `app/build.gradle.kts`)**: Added Jetpack Glance `1.2.0` (`androidx.glance:glance-appwidget:1.2.0` and `androidx.glance:glance-material3:1.2.0`).
+- **Widget Data & Selection (`app/src/main/java/com/mizan/atlas/widget/AtlasWidgetData.kt`)**: Added `WidgetEventItem`, `AtlasWidgetState`, and `AtlasWidgetDataBuilder` (24 h recency cutoff, region filtering matching M10a, severity-first then recency ordering, top 3 cap, `flights` excluded, relative age formatting).
+- **Widget Theme & UI (`app/src/main/java/com/mizan/atlas/widget/AtlasWidgetTheme.kt`, `app/src/main/java/com/mizan/atlas/widget/AtlasWidget.kt`, `app/src/main/java/com/mizan/atlas/widget/AtlasWidgetReceiver.kt`)**: Implemented `AtlasWidget` (`GlanceAppWidget` with `SizeMode.Responsive` for `2×2` and `4×2` layouts), `ColorProviders` backed by `AtlasColors` for light/dark themes, Room-only reads on `Dispatchers.IO`, accessibility content descriptions, empty/un-synced states, and Data Saver indicator on `4×2`.
+- **Deep-Linking (`MainActivity.kt`, `AtlasApp.kt`, `MapScreen.kt`, `MapViewModel.kt`)**: Added `AtlasWidget.EXTRA_OPEN_FEATURE_ID` support so tapping a widget event row opens the Map and selects that feature via `MapViewModel.selectFeature` (enabling its layer if needed), while header/empty-state taps open the Events list via `AlertNotifications.EXTRA_OPEN_EVENTS`.
+- **Background Refresh (`workers/AtlasWidgetWorker.kt`, `workers/AlertScheduler.kt`)**: Scheduled a `30`-minute `PeriodicWorkRequest` (`ExistingPeriodicWorkPolicy.KEEP`, `NetworkType.CONNECTED`) that respects Data Saver (skips network fetch when enabled and still updates widget state from Room), refreshes `AlertLayer.entries.filter { it.supportsPushAlerts }` into Room, and calls `AtlasWidget().updateAll(context)`.
+- **Preview & Metadata (`res/drawable/ic_atlas_widget_preview.xml`, `res/layout/atlas_widget_preview.xml`, `res/xml/atlas_widget_info.xml`, `AndroidManifest.xml`, `res/values/strings.xml`)**: Added original vector/layout widget preview, `appwidget-provider` metadata, manifest receiver registration, and string resources.
+- **Unit Tests (`app/src/test/java/com/mizan/atlas/widget/AtlasWidgetDataTest.kt`)**: Added tests for `AtlasWidgetDataBuilder.build` (recency cutoff, region filtering, `flights` exclusion, severity ordering, empty states) and `formatRelativeAge`.
+
+### Verification (Observed Output)
+- `./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`: **BUILD SUCCESSFUL in 6m 2s** (109 actionable tasks: 109 executed, exit code 0).
+- `:app:detekt`: Passed (0 issues).
+- `:app:testDebugUnitTest` (`app/build/test-results/testDebugUnitTest/TEST-*.xml`): **55 tests, 0 failures, 0 errors, 0 skipped across 18 suites** (including `com.mizan.atlas.widget.AtlasWidgetDataTest`: 2 tests, 0 failures, 0 errors, 0 skipped).
+- `:app:assembleDebug` and `:app:assembleRelease`: Passed.
+
+### Unverified at Runtime
+- Home-screen widget rendering (`2×2` and `4×2` responsive sizes, light/dark theme switching, preview layout on launcher), WorkManager 30-minute background refresh on device, Data Saver runtime skip behavior, and widget tap deep-links (`EXTRA_OPEN_FEATURE_ID` and `EXTRA_OPEN_EVENTS`) have **not** been tested on a physical device or emulator.
+
 ## M10b Widget Design Proposal (Awaiting Approval) (2026-12-10)
 
 - **Design Proposal (`DESIGN_SPEC.md` Section 6, `DECISIONS.md`)**:
