@@ -65,16 +65,21 @@ class DefaultLayerRepositoryTest {
         }
 
         val dao = FakeAtlasDao()
-        val repo = DefaultLayerRepository(dao, AtlasApiClient(HttpClient(engine)))
+        var widgetUpdates = 0
+        val repo = DefaultLayerRepository(dao, AtlasApiClient(HttpClient(engine))) {
+            widgetUpdates++
+        }
 
         val r1 = repo.refreshLayer("earthquakes")
         assertTrue(r1 is RefreshResult.Success)
         assertEquals(1, repo.observeFeatures(setOf("earthquakes")).first().size)
         assertEquals("W/\"eq-1\"", dao.getLayerMeta("earthquakes")?.etag)
+        assertEquals(1, widgetUpdates)
 
         val r2 = repo.refreshLayer("earthquakes")
         assertTrue(r2 is RefreshResult.Success)
         assertEquals(1, repo.observeFeatures(setOf("earthquakes")).first().size)
+        assertEquals(2, widgetUpdates)
     }
 
     @Test

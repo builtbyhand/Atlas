@@ -2,6 +2,7 @@ package com.mizan.atlas.widget
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -99,11 +100,13 @@ private fun AtlasWidgetContent(state: AtlasWidgetState) {
     val context = LocalContext.current
     val isWide = LocalSize.current.width >= 200.dp
     val nowMs = System.currentTimeMillis()
+    val timeStrings = relativeTimeStrings(context)
     val updatedLabel = state.lastUpdatedEpochMs?.let {
-        AtlasWidgetDataBuilder.formatRelativeAge(it, nowMs)
+        AtlasWidgetDataBuilder.formatRelativeAge(it, nowMs, timeStrings)
     } ?: context.getString(R.string.widget_not_synced)
     val openEventsIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        data = Uri.parse(AtlasWidgetDataBuilder.EVENTS_DEEP_LINK_URI)
         putExtra(AlertNotificationHelper.EXTRA_OPEN_EVENTS, true)
     }
     val openEventsDesc = context.getString(R.string.widget_open_events_desc)
@@ -145,7 +148,7 @@ private fun AtlasWidgetContent(state: AtlasWidgetState) {
         } else {
             val maxRows = if (isWide) 3 else 2
             state.events.take(maxRows).forEach { event ->
-                WidgetEventRow(event = event, isWide = isWide, nowMs = nowMs)
+                WidgetEventRow(event = event, isWide = isWide, nowMs = nowMs, timeStrings = timeStrings)
             }
         }
     }
@@ -206,10 +209,12 @@ private fun WidgetEventRow(
     event: WidgetEventItem,
     isWide: Boolean,
     nowMs: Long,
+    timeStrings: RelativeTimeStrings,
 ) {
     val context = LocalContext.current
     val eventIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        data = Uri.parse(AtlasWidgetDataBuilder.eventDeepLinkUri(event.id))
         putExtra(AtlasWidget.EXTRA_OPEN_FEATURE_ID, event.id)
     }
     val rowDesc = context.getString(R.string.widget_open_event_desc, event.title)
@@ -247,13 +252,19 @@ private fun WidgetEventRow(
         if (isWide) {
             Spacer(modifier = GlanceModifier.width(4.dp))
             Text(
-                text = AtlasWidgetDataBuilder.formatRelativeAge(event.timeEpochMs, nowMs),
+                text = AtlasWidgetDataBuilder.formatRelativeAge(event.timeEpochMs, nowMs, timeStrings),
                 style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp),
                 maxLines = 1,
             )
         }
     }
 }
+
+private fun relativeTimeStrings(context: Context): RelativeTimeStrings = RelativeTimeStrings(
+    justNow = context.getString(R.string.widget_time_just_now),
+    minutesAgo = { mins -> context.resources.getQuantityString(R.plurals.widget_time_minutes_ago, mins, mins) },
+    hoursAgo = { hours -> context.resources.getQuantityString(R.plurals.widget_time_hours_ago, hours, hours) },
+)
 
 private fun regionSummaryText(context: Context, state: AtlasWidgetState): String = when {
     state.isWorldwide -> context.getString(R.string.widget_worldwide)

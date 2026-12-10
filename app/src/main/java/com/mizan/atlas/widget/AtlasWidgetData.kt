@@ -2,10 +2,21 @@ package com.mizan.atlas.widget
 
 import com.mizan.atlas.data.alerts.AlertPreferences
 import com.mizan.atlas.data.model.MapFeature
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+fun interface WidgetUpdater {
+    suspend fun updateAll()
+}
+
+data class RelativeTimeStrings(
+    val justNow: String,
+    val minutesAgo: (Int) -> String,
+    val hoursAgo: (Int) -> String,
+)
 
 data class WidgetEventItem(
     val id: String,
@@ -28,8 +39,12 @@ data class AtlasWidgetState(
 object AtlasWidgetDataBuilder {
     const val RECENCY_CUTOFF_MS = 24 * 3_600_000L
     const val MAX_EVENTS = 3
+    const val EVENTS_DEEP_LINK_URI = "atlas://events"
 
     private val EXCLUDED_LAYERS = setOf("flights")
+
+    fun eventDeepLinkUri(eventId: String): String =
+        "atlas://event/${URLEncoder.encode(eventId, Charsets.UTF_8.name())}"
 
     fun build(
         features: List<MapFeature>,
@@ -71,6 +86,7 @@ object AtlasWidgetDataBuilder {
     fun formatRelativeAge(
         epochMs: Long,
         nowEpochMs: Long,
+        strings: RelativeTimeStrings,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): String {
         if (epochMs <= 0L) return ""
@@ -79,9 +95,9 @@ object AtlasWidgetDataBuilder {
             diffMs < 0L -> DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
                 .withZone(zoneId)
                 .format(Instant.ofEpochMilli(epochMs))
-            diffMs < 60_000L -> "just now"
-            diffMs < 3_600_000L -> "${diffMs / 60_000L}m ago"
-            diffMs < 86_400_000L -> "${diffMs / 3_600_000L}h ago"
+            diffMs < 60_000L -> strings.justNow
+            diffMs < 3_600_000L -> strings.minutesAgo((diffMs / 60_000L).toInt())
+            diffMs < 86_400_000L -> strings.hoursAgo((diffMs / 3_600_000L).toInt())
             else -> DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
                 .withZone(zoneId)
                 .format(Instant.ofEpochMilli(epochMs))

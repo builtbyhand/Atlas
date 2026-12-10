@@ -1,6 +1,7 @@
 package com.mizan.atlas.di
 
 import android.content.Context
+import androidx.glance.appwidget.updateAll
 import androidx.room.Room
 import com.mizan.atlas.data.alerts.AlertPreferencesRepository
 import com.mizan.atlas.data.alerts.DataStoreAlertPreferencesRepository
@@ -19,6 +20,8 @@ import com.mizan.atlas.data.repository.NewsRepository
 import com.mizan.atlas.data.repository.TelemetryStatusRepository
 import com.mizan.atlas.data.settings.DataStoreSettingsRepository
 import com.mizan.atlas.data.settings.SettingsRepository
+import com.mizan.atlas.widget.AtlasWidget
+import com.mizan.atlas.widget.WidgetUpdater
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -97,6 +100,11 @@ object AppModule {
 
     @Provides
     fun provideAlertHistoryDao(database: AtlasDatabase): AlertHistoryDao = database.alertHistoryDao()
+
+    @Provides
+    @Singleton
+    fun provideWidgetUpdater(@ApplicationContext context: Context): WidgetUpdater =
+        WidgetUpdater { AtlasWidget().updateAll(context) }
 }
 
 @Module

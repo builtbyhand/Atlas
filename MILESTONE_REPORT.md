@@ -1,5 +1,23 @@
 # Milestone Report
 
+## M10b Review Fixes (2026-12-10)
+
+### Summary of Changes
+1. **Localized relative-time strings (`strings.xml`, `AtlasWidgetData.kt`, `AtlasWidget.kt`)**: Moved `"just now"`, minutes-ago, and hours-ago strings into `widget_time_just_now` and `<plurals>` (`widget_time_minutes_ago`, `widget_time_hours_ago`) in `strings.xml`, wired via `RelativeTimeStrings` into `AtlasWidgetDataBuilder.formatRelativeAge`.
+2. **Distinct `PendingIntent`s per widget row (`AtlasWidgetData.kt`, `AtlasWidget.kt`)**: Context7 Glance docs did not confirm that `actionStartActivity(Intent)` generates distinct `PendingIntent`s when only extras differ (`Intent.filterEquals` ignores extras). Added `AtlasWidgetDataBuilder.eventDeepLinkUri` (`atlas://event/<encoded-id>`) and `EVENTS_DEEP_LINK_URI` (`atlas://events`) and set `intent.data` on each row/header intent so `Intent.filterEquals` distinguishes every row.
+3. **Removed redundant `updatePeriodMillis` (`atlas_widget_info.xml`, `DECISIONS.md`)**: Set `android:updatePeriodMillis="0"` so `AtlasWidgetWorker` (30-min `PeriodicWorkRequest` with `NetworkType.CONNECTED` and Data Saver awareness) is the single periodic refresh driver.
+4. **Update widget on in-app layer refresh (`LayerRepository.kt`, `AppModule.kt`, `AtlasWidgetData.kt`)**: Added `WidgetUpdater` (bound in `AppModule` to `AtlasWidget().updateAll(context)`) and invoked it inside `runCatching` on `FetchLayerResult.Updated` and `FetchLayerResult.NotModified` in `DefaultLayerRepository.refreshLayer`.
+5. **Unit tests (`AtlasWidgetDataTest.kt`, `DefaultLayerRepositoryTest.kt`)**: Updated `formatsRelativeAgeAcrossIntervals` to test `RelativeTimeStrings` (1 min, 15 mins, 1 hr, 3 hrs, just now, >24h, 0L), added `eventDeepLinkUriProducesUniqueUrisPerEventId`, and verified `widgetUpdater.updateAll()` is called on `Updated` and `NotModified` in `DefaultLayerRepositoryTest`.
+
+### Verification (Observed Output)
+- `./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`: **BUILD SUCCESSFUL in 3m 35s** (109 actionable tasks: 50 executed, 59 up-to-date, exit code 0).
+- `:app:detekt`: Passed (0 issues).
+- `:app:testDebugUnitTest`: **56 tests, 0 failures, 0 errors, 0 skipped across 18 suites** (`AtlasWidgetDataTest`: 3 tests; `DefaultLayerRepositoryTest`: 2 tests).
+- `:app:assembleDebug` and `:app:assembleRelease`: Passed.
+
+### Unverified at Runtime
+- Launcher widget rendering, `PendingIntent` row tap routing on device, and `AtlasWidget().updateAll` after in-app refresh remain unverified on a physical device or emulator.
+
 ## M10b: Jetpack Glance Home-Screen Widget (2026-12-10)
 
 ### Summary of Changes

@@ -6,6 +6,7 @@ import com.mizan.atlas.data.alerts.AlertPresetRegion
 import com.mizan.atlas.data.model.MapFeature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -77,10 +78,45 @@ class AtlasWidgetDataTest {
     @Test
     fun formatsRelativeAgeAcrossIntervals() {
         val nowMs = Instant.parse("2026-12-10T12:00:00Z").toEpochMilli()
-        assertEquals("just now", AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 20_000L, nowMs, ZoneOffset.UTC))
-        assertEquals("15m ago", AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 15 * 60_000L, nowMs, ZoneOffset.UTC))
-        assertEquals("3h ago", AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 3 * 3_600_000L, nowMs, ZoneOffset.UTC))
-        assertEquals("9 Dec", AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 26 * 3_600_000L, nowMs, ZoneOffset.UTC))
-        assertEquals("", AtlasWidgetDataBuilder.formatRelativeAge(0L, nowMs, ZoneOffset.UTC))
+        val strings = RelativeTimeStrings(
+            justNow = "just now",
+            minutesAgo = { mins -> if (mins == 1) "1 min ago" else "${mins} mins ago" },
+            hoursAgo = { hours -> if (hours == 1) "1 hr ago" else "${hours} hrs ago" },
+        )
+        assertEquals(
+            "just now",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 20_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals(
+            "1 min ago",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 60_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals(
+            "15 mins ago",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 15 * 60_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals(
+            "1 hr ago",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 3_600_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals(
+            "3 hrs ago",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 3 * 3_600_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals(
+            "9 Dec",
+            AtlasWidgetDataBuilder.formatRelativeAge(nowMs - 26 * 3_600_000L, nowMs, strings, ZoneOffset.UTC),
+        )
+        assertEquals("", AtlasWidgetDataBuilder.formatRelativeAge(0L, nowMs, strings, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun eventDeepLinkUriProducesUniqueUrisPerEventId() {
+        val eqUri = AtlasWidgetDataBuilder.eventDeepLinkUri("eq:us7000abc")
+        val eonetUri = AtlasWidgetDataBuilder.eventDeepLinkUri("eonet:EONET_6400/1")
+        assertNotEquals(eqUri, eonetUri)
+        assertNotEquals(eqUri, AtlasWidgetDataBuilder.EVENTS_DEEP_LINK_URI)
+        assertTrue(eqUri.startsWith("atlas://event/"))
+        assertTrue(eonetUri.startsWith("atlas://event/"))
     }
 }

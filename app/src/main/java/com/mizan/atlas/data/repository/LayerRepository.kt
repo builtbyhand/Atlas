@@ -6,6 +6,7 @@ import com.mizan.atlas.data.local.LayerMetaEntity
 import com.mizan.atlas.data.model.MapFeature
 import com.mizan.atlas.data.remote.AtlasApiClient
 import com.mizan.atlas.data.remote.FetchLayerResult
+import com.mizan.atlas.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -35,7 +36,10 @@ interface LayerRepository {
 class DefaultLayerRepository @Inject constructor(
     private val dao: AtlasDao,
     private val apiClient: AtlasApiClient,
+    private val widgetUpdater: WidgetUpdater,
 ) : LayerRepository {
+
+    constructor(dao: AtlasDao, apiClient: AtlasApiClient) : this(dao, apiClient, WidgetUpdater {})
 
     override fun observeFeatures(layers: Set<String>): Flow<List<MapFeature>> =
         if (layers.isEmpty()) {
@@ -75,6 +79,7 @@ class DefaultLayerRepository @Inject constructor(
                             count = entities.size,
                         ),
                     )
+                    runCatching { widgetUpdater.updateAll() }
                     RefreshResult.Success
                 }
                 is FetchLayerResult.NotModified -> {
@@ -83,6 +88,7 @@ class DefaultLayerRepository @Inject constructor(
                             currentMeta.copy(updatedAtEpochMs = System.currentTimeMillis()),
                         )
                     }
+                    runCatching { widgetUpdater.updateAll() }
                     RefreshResult.Success
                 }
                 is FetchLayerResult.Error -> RefreshResult.Failure(result.message)
