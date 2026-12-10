@@ -63,6 +63,23 @@ class M10AlertsAndDigestTest {
         assertNotNull(medBounds)
         assertTrue(medBounds!!.contains(41.9028, 12.4964)) // Rome inside
         assertFalse(medBounds.contains(51.5074, -0.1278)) // London outside
+
+        // Bounds spanning >= 360° (zoomed far out) are treated as worldwide (null)
+        assertEquals(null, AlertBoundingBox.fromVisibleBounds(-200.0, -60.0, 200.0, 60.0))
+        assertEquals(null, AlertBoundingBox.fromVisibleBounds(-180.0, -60.0, 180.0, 60.0))
+
+        // Bounds beyond ±180° with span < 360° wrap cleanly across the antimeridian
+        val westWrap = AlertBoundingBox.fromVisibleBounds(-190.0, -25.0, -160.0, 25.0)
+        assertNotNull(westWrap)
+        assertTrue(westWrap!!.contains(0.0, 175.0))
+        assertTrue(westWrap.contains(0.0, -170.0))
+        assertFalse(westWrap.contains(0.0, 0.0))
+
+        val eastWrap = AlertBoundingBox.fromVisibleBounds(170.0, -25.0, 195.0, 25.0)
+        assertNotNull(eastWrap)
+        assertTrue(eastWrap!!.contains(0.0, 178.0))
+        assertTrue(eastWrap.contains(0.0, -170.0))
+        assertFalse(eastWrap.contains(0.0, 0.0))
     }
 
     @Test
@@ -164,6 +181,14 @@ class M10AlertsAndDigestTest {
         assertEquals(
             8 * 3_600_000L,
             DailyDigestBuilder.computeQuietHoursEndDelayMillis(quietPrefs, quietNow, ZoneOffset.UTC),
+        )
+
+        // After a deferred post at 07:00 UTC with target 08:00 UTC, forceNextDay=true schedules tomorrow 08:00 (25h),
+        // preventing a duplicate digest 1h later on the same calendar day.
+        val afterQuietEnd = Instant.parse("2026-12-10T07:00:00Z").toEpochMilli()
+        assertEquals(
+            25 * 3_600_000L,
+            DailyDigestBuilder.computeInitialDelayMillis(afterQuietEnd, 8, 0, ZoneOffset.UTC, forceNextDay = true),
         )
     }
 }

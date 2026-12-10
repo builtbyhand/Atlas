@@ -353,6 +353,38 @@ class MapViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun onVisibleBoundsIdleDoesNotOverwriteSavedCamera() = runTest(dispatcher) {
+        val savedState = SavedStateHandle()
+        val alertPrefs = FakeAlertPreferencesRepository()
+        val vm = MapViewModel(
+            FakeLayerRepository(),
+            FakeMapFilterRepository(),
+            FakeTelemetryStatusRepository(),
+            FakeSettingsRepository(),
+            alertPrefs,
+            savedState,
+            dispatcher,
+            flowOf(System.currentTimeMillis()),
+        )
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        vm.onCameraIdle(lat = 41.9, lon = 12.5, zoom = 6.2, bearing = 15.0, tilt = 5.0)
+        val bounds = com.mizan.atlas.data.alerts.AlertBoundingBox(8.0, 38.0, 16.0, 45.0)
+        vm.onVisibleBoundsIdle(bounds)
+        advanceUntilIdle()
+
+        assertEquals(41.9, vm.uiState.value.cameraState.lat, 0.001)
+        assertEquals(12.5, vm.uiState.value.cameraState.lon, 0.001)
+        assertEquals(6.2, vm.uiState.value.cameraState.zoom, 0.001)
+        assertEquals(41.9, savedState.get<Double>("camera_lat") ?: 0.0, 0.001)
+        assertEquals(12.5, savedState.get<Double>("camera_lon") ?: 0.0, 0.001)
+        assertEquals(bounds, alertPrefs.lastMapViewport.value)
+
+        collectJob.cancel()
+    }
+
     private class FakeTelemetryStatusRepository : TelemetryStatusRepository {
         var lastRequestedUnits: UnitsPreference? = null
         var nextError: Throwable? = null
@@ -469,7 +501,7 @@ class MapViewModelTest {
         override suspend fun togglePresetRegion(regionId: String) = Unit
         override suspend fun setCustomRegion(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox?) = Unit
         override suspend fun clearAllRegions() = Unit
-        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox) {
+        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox?) {
             viewport.value = bounds
         }
         override suspend fun setDailyDigest(enabled: Boolean, hourLocal: Int, minuteLocal: Int) = Unit

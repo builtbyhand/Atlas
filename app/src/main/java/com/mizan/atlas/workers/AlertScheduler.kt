@@ -8,12 +8,14 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.mizan.atlas.data.alerts.DailyDigestBuilder
 import java.util.concurrent.TimeUnit
 
 object AlertScheduler {
     private const val PERIODIC_WORK_NAME = "atlas_background_hazard_checks"
     private const val DAILY_DIGEST_WORK_NAME = "atlas_daily_digest"
+    const val KEY_QUIET_DEFERRED = "quiet_deferred"
 
     fun ensurePeriodicChecks(context: Context, enabled: Boolean) {
         val workManager = WorkManager.getInstance(context)
@@ -49,6 +51,7 @@ object AlertScheduler {
         enabled: Boolean,
         hourLocal: Int,
         minuteLocal: Int,
+        forceNextDay: Boolean = false,
     ) {
         val workManager = WorkManager.getInstance(context)
         if (!enabled) {
@@ -59,13 +62,19 @@ object AlertScheduler {
             nowEpochMs = System.currentTimeMillis(),
             targetHourLocal = hourLocal,
             targetMinuteLocal = minuteLocal,
+            forceNextDay = forceNextDay,
         )
-        scheduleDailyDigestAtDelay(context, initialDelayMs)
+        scheduleDailyDigestAtDelay(context, initialDelayMs, quietDeferred = false)
     }
 
-    fun scheduleDailyDigestAtDelay(context: Context, delayMs: Long) {
+    fun scheduleDailyDigestAtDelay(
+        context: Context,
+        delayMs: Long,
+        quietDeferred: Boolean = false,
+    ) {
         val request = OneTimeWorkRequestBuilder<AtlasDailyDigestWorker>()
             .setInitialDelay(delayMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(KEY_QUIET_DEFERRED to quietDeferred))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             DAILY_DIGEST_WORK_NAME,

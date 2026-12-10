@@ -114,7 +114,7 @@ class AlertsViewModelTest {
             prefsFlow.value = prefsFlow.value.copy(selectedRegionIds = emptySet(), customRegion = null)
         }
 
-        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox) {
+        override suspend fun setLastMapViewport(bounds: com.mizan.atlas.data.alerts.AlertBoundingBox?) {
             viewportFlow.value = bounds
         }
 

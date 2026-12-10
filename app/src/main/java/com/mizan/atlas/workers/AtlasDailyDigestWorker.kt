@@ -36,9 +36,10 @@ class AtlasDailyDigestWorker(
         val nowMs = System.currentTimeMillis()
         val zoneId = ZoneId.systemDefault()
         if (prefs.dailyDigestEnabled) {
+            val wasQuietDeferred = inputData.getBoolean(AlertScheduler.KEY_QUIET_DEFERRED, false)
             if (AlertEvaluator.isWithinQuietHours(prefs, nowMs, zoneId)) {
                 val quietDelayMs = DailyDigestBuilder.computeQuietHoursEndDelayMillis(prefs, nowMs, zoneId)
-                AlertScheduler.scheduleDailyDigestAtDelay(applicationContext, quietDelayMs)
+                AlertScheduler.scheduleDailyDigestAtDelay(applicationContext, quietDelayMs, quietDeferred = true)
             } else {
                 val layerRepo = entryPoint.layerRepository()
                 if (!prefs.backgroundChecksEnabled) {
@@ -64,6 +65,7 @@ class AtlasDailyDigestWorker(
                     enabled = true,
                     hourLocal = prefs.dailyDigestHourLocal,
                     minuteLocal = prefs.dailyDigestMinuteLocal,
+                    forceNextDay = wasQuietDeferred,
                 )
             }
         }

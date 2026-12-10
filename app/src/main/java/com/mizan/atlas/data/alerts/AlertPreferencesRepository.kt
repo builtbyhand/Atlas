@@ -26,7 +26,7 @@ interface AlertPreferencesRepository {
     suspend fun togglePresetRegion(regionId: String)
     suspend fun setCustomRegion(bounds: AlertBoundingBox?)
     suspend fun clearAllRegions()
-    suspend fun setLastMapViewport(bounds: AlertBoundingBox)
+    suspend fun setLastMapViewport(bounds: AlertBoundingBox?)
     suspend fun setDailyDigest(enabled: Boolean, hourLocal: Int, minuteLocal: Int)
     suspend fun recordNotifiedIds(newIds: Set<String>)
 }
@@ -108,9 +108,13 @@ class DataStoreAlertPreferencesRepository @Inject constructor(
         }
     }
 
-    override suspend fun setLastMapViewport(bounds: AlertBoundingBox) {
+    override suspend fun setLastMapViewport(bounds: AlertBoundingBox?) {
         context.alertsDataStore.edit { prefs ->
-            prefs[KEY_LAST_MAP_VIEWPORT] = bounds.serialize()
+            if (bounds == null) {
+                prefs.remove(KEY_LAST_MAP_VIEWPORT)
+            } else {
+                prefs[KEY_LAST_MAP_VIEWPORT] = bounds.serialize()
+            }
         }
     }
 

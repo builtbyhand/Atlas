@@ -60,7 +60,7 @@ data class MapPanelActions(
     val onRetryPointWeather: () -> Unit = {},
     val onClosePointWeather: () -> Unit = {},
     val onRetryFlights: () -> Unit = {},
-    val onVisibleBoundsIdle: (com.mizan.atlas.data.alerts.AlertBoundingBox) -> Unit = {},
+    val onVisibleBoundsIdle: (com.mizan.atlas.data.alerts.AlertBoundingBox?) -> Unit = {},
 )
 
 @Composable

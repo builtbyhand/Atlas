@@ -1,5 +1,15 @@
 # Milestone Report
 
+## M10a Round 2 Fixes (Visible Bounds Split, 360°+ Worldwide Bounds & No Duplicate Deferred Digest) (2026-12-10)
+
+- **Scope & Behaviour**:
+  - **Split `onVisibleBoundsIdle` (`MapScreen.kt`, `MapViewModel.kt`, `MapLibreView.kt`, `MapPanelActions.kt`)**: Added dedicated `MapViewModel.onVisibleBoundsIdle(bounds)` for the `1 s` debounced viewport save so it never re-invokes `onCameraIdle` or overwrites `cameraFlow`/`SavedStateHandle` with stale UI state. Verified with `onVisibleBoundsIdleDoesNotOverwriteSavedCamera` in `MapViewModelTest`.
+  - **>= 360° visible bounds & ±180° wrapping (`AlertPreferences.kt`, `AlertPreferencesRepository.kt`, `M10AlertsAndDigestTest.kt`)**: `AlertBoundingBox.fromVisibleBounds` returns `null` when `|east - west| >= 360.0` (clearing `KEY_LAST_MAP_VIEWPORT` instead of storing a box), and normalizes antimeridian-crossing spans (`west < -180` or `east > 180` with `< 360°` span).
+  - **No duplicate digest after quiet-hours deferral (`AlertScheduler.kt`, `AtlasDailyDigestWorker.kt`, `AlertPreferences.kt`)**: Passed `KEY_QUIET_DEFERRED = true` on quiet-hours deferral and `forceNextDay = wasQuietDeferred` into `DailyDigestBuilder.computeInitialDelayMillis`, scheduling the next digest for the next calendar day's target time instead of later the same day.
+- **Verification**:
+  - **Android (`./gradlew :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain`)**: `BUILD SUCCESSFUL in 1m 46s`; JUnit XML `total=53, passed=53, skipped=0, failures=0, errors=0`; `:app:detekt` and `:app:lintVitalRelease` passed.
+  - **Unverified at Runtime**: Runtime behaviour on device/emulator (MapLibre camera idle, WorkManager deferred digest execution) has not been verified at runtime.
+
 ## M10a Review Fixes (Visible Bounds, Chained One-Time Digest, Monochrome Icon & Recency Cut-offs) (2026-12-10)
 
 - **Scope & Behaviour**:

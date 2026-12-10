@@ -265,7 +265,7 @@ class MapViewModel @Inject constructor(
             if (layer == MapLayer.FLIGHTS) {
                 refreshFlights(immediate = true)
             } else {
-                refreshLayer(layer)
+                viewModelScope.launchLayerRefresh(layer, repository, controls)
             }
         } else if (layer == MapLayer.FLIGHTS) {
             flightsJob?.cancel()
@@ -409,7 +409,6 @@ class MapViewModel @Inject constructor(
         zoom: Double,
         bearing: Double,
         tilt: Double,
-        visibleBounds: AlertBoundingBox? = null,
     ) {
         val next = CameraState(lat = lat, lon = lon, zoom = zoom, bearing = bearing, tilt = tilt)
         cameraFlow.value = next
@@ -418,15 +417,16 @@ class MapViewModel @Inject constructor(
         savedStateHandle[KEY_ZOOM] = zoom
         savedStateHandle[KEY_BEARING] = bearing
         savedStateHandle[KEY_TILT] = tilt
-        if (visibleBounds != null) {
-            viewportSaveJob?.cancel()
-            viewportSaveJob = viewModelScope.launch {
-                delay(VIEWPORT_SAVE_DEBOUNCE_MS)
-                alertPreferencesRepository.setLastMapViewport(visibleBounds)
-            }
-        }
         if (MapLayer.FLIGHTS in controls.value.enabledLayers) {
             refreshFlights(immediate = false)
+        }
+    }
+
+    fun onVisibleBoundsIdle(bounds: AlertBoundingBox?) {
+        viewportSaveJob?.cancel()
+        viewportSaveJob = viewModelScope.launch {
+            delay(VIEWPORT_SAVE_DEBOUNCE_MS)
+            alertPreferencesRepository.setLastMapViewport(bounds)
         }
     }
 
@@ -468,15 +468,6 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    private fun refreshLayer(layer: MapLayer) {
-        viewModelScope.launch {
-            when (val result = repository.refreshLayer(layer = layer.id, force = false)) {
-                is RefreshResult.Success -> Unit
-                is RefreshResult.Failure -> controls.update { it.copy(errorMessage = result.message) }
-            }
-        }
-    }
-
     fun consumeFlyTo() {
         controls.update { it.copy(flyToTarget = null) }
     }
@@ -498,6 +489,19 @@ private fun SavedStateHandle.readSavedCamera(): CameraState = CameraState(
     bearing = this["camera_bearing"] ?: 0.0,
     tilt = this["camera_tilt"] ?: 0.0,
 )
+
+private fun kotlinx.coroutines.CoroutineScope.launchLayerRefresh(
+    layer: MapLayer,
+    repository: LayerRepository,
+    controls: MutableStateFlow<MapControlState>,
+) {
+    launch {
+        when (val result = repository.refreshLayer(layer = layer.id, force = false)) {
+            is RefreshResult.Success -> Unit
+            is RefreshResult.Failure -> controls.update { it.copy(errorMessage = result.message) }
+        }
+    }
+}
 
 private fun kotlinx.coroutines.CoroutineScope.launchFlightsPoll(
     immediate: Boolean,

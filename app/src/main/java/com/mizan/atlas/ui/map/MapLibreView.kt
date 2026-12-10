@@ -78,7 +78,7 @@ fun MapLibreView(
     flights: List<CompactFlight> = emptyList(),
     snapshotRequestToken: Int = 0,
     onSnapshotCaptured: (Bitmap) -> Unit = {},
-    onVisibleBoundsIdle: (AlertBoundingBox) -> Unit = {},
+    onVisibleBoundsIdle: (AlertBoundingBox?) -> Unit = {},
 ) {
     if (LocalInspectionMode.current) {
         MapPreviewPlaceholder(featureCount = features.size, modifier = modifier)
@@ -508,7 +508,7 @@ private fun configureInitialMap(
     onClusterMembersClick: (List<String>) -> Unit,
     onEmptyClick: () -> Unit,
     onCameraIdle: (Double, Double, Double, Double, Double) -> Unit,
-    onVisibleBoundsIdle: (AlertBoundingBox) -> Unit,
+    onVisibleBoundsIdle: (AlertBoundingBox?) -> Unit,
     onMapLongClick: (Double, Double) -> Unit,
 ) {
     map.cameraPosition = CameraPosition.Builder()
@@ -524,12 +524,14 @@ private fun configureInitialMap(
             onCameraIdle(target.latitude, target.longitude, pos.zoom, pos.bearing, pos.tilt)
         }
         val bounds = map.projection.visibleRegion.latLngBounds
-        AlertBoundingBox.fromVisibleBounds(
-            west = bounds.longitudeWest,
-            south = bounds.latitudeSouth,
-            east = bounds.longitudeEast,
-            north = bounds.latitudeNorth,
-        )?.let(onVisibleBoundsIdle)
+        onVisibleBoundsIdle(
+            AlertBoundingBox.fromVisibleBounds(
+                west = bounds.longitudeWest,
+                south = bounds.latitudeSouth,
+                east = bounds.longitudeEast,
+                north = bounds.latitudeNorth,
+            ),
+        )
     }
     val unclusteredIds = MapLayer.entries.map { unclusteredLayerId(it) }.toTypedArray()
 

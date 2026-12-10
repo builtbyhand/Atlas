@@ -59,7 +59,8 @@ data class AlertBoundingBox(
             north: Double,
         ): AlertBoundingBox? {
             val finite = west.isFinite() && south.isFinite() && east.isFinite() && north.isFinite()
-            return if (finite && south <= north) {
+            val spanLon = kotlin.math.abs(east - west)
+            return if (finite && south <= north && spanLon < 360.0) {
                 AlertBoundingBox(
                     west = normalizeLon(west),
                     south = south.coerceIn(-90.0, 90.0),
@@ -261,10 +262,15 @@ object DailyDigestBuilder {
         targetHourLocal: Int,
         targetMinuteLocal: Int,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        forceNextDay: Boolean = false,
     ): Long {
         val nowZoned = Instant.ofEpochMilli(nowEpochMs).atZone(zoneId)
         val targetTime = LocalTime.of(targetHourLocal.coerceIn(0, 23), targetMinuteLocal.coerceIn(0, 59))
-        var nextRun: ZonedDateTime = nowZoned.with(targetTime)
+        var nextRun: ZonedDateTime = if (forceNextDay) {
+            nowZoned.plusDays(1).with(targetTime)
+        } else {
+            nowZoned.with(targetTime)
+        }
         if (!nextRun.isAfter(nowZoned)) {
             nextRun = nextRun.plusDays(1)
         }
