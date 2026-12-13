@@ -1,9 +1,3 @@
-<p align="center">
-  <a href="https://github.com/mizan989/Atlas">
-    <img src="app/src/main/ic_launcher-playstore.png" alt="Atlas Logo" width="100" height="100" style="border-radius: 20px;">
-  </a>
-</p>
-
 <div align="center">
 
 # Atlas

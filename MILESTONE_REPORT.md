@@ -1,5 +1,27 @@
 # Milestone Report
 
+## Logo Design & Adaptive Icon: Magnetosphere (2026-12-13)
+
+### Summary of Changes
+- **Approved Concept (Concept 17 — Magnetosphere)**: Zero-alphabet geometric Earth core (`r = 9.5`) flanked by two symmetric dipole field-line arcs (`150°` spans) on a `108×108` `VectorDrawable` viewport, bounded within `[25.00, 83.00] × [34.20, 73.80]` inside the `66×66` (`[21, 87]`) safe zone.
+- **Adaptive Icon XMLs (no raster PNG/JPG/WebP/SVG in repo)**:
+  - `app/src/main/res/drawable/ic_launcher_background.xml` (`#0B0E11`)
+  - `app/src/main/res/drawable/ic_launcher_foreground.xml` (`#4DA3FF`)
+  - `app/src/main/res/drawable/ic_launcher_monochrome.xml` (single flat `#000000` `<path>` for Android 13+ themed icons)
+  - `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`
+- **Manifest & Lint Fix**: Restored `android:icon="@mipmap/ic_launcher"` and `android:roundIcon="@mipmap/ic_launcher_round"` in `AndroidManifest.xml`; fixed `ContextCastToActivity` in `AtlasApp.kt` (`LocalActivity.current`). Kept `ic_atlas_notification.xml` untouched.
+- **Documentation (`LOGO_DESIGN.md`)**: Documented concept rationale, colours, safe-zone math, monochrome design, and unverified on-device launcher/themed-icon scope.
+
+### Verification (Observed Output)
+- `./gradlew :app:lintDebug :app:detekt :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`: **BUILD SUCCESSFUL in 2m 27s** (117 actionable tasks: 33 executed, 84 up-to-date, exit code 0).
+- `:app:lintDebug`: Passed (0 errors).
+- `:app:detekt`: Passed (0 issues).
+- `:app:testDebugUnitTest`: **58 tests, 0 failures, 0 errors, 0 skipped across 18 suites**.
+- `:app:assembleDebug` and `:app:assembleRelease`: Passed.
+
+### Unverified at Runtime
+- Real OEM launcher shape masks and Android 13+ wallpaper-tinted monochrome icon rendering remain unverified without a physical device or emulator.
+
 ## Accessibility Follow-up: Non-Text Contrast & Disabled States (2026-12-10)
 
 ### Summary of Changes

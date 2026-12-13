@@ -1,6 +1,7 @@
 package com.mizan.atlas.ui
 
 import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -265,7 +265,7 @@ private fun DestinationShell(
 
 @Composable
 private fun rememberFoldPosture(): String {
-    val activity = if (LocalInspectionMode.current) null else LocalContext.current as? Activity
+    val activity = if (LocalInspectionMode.current) null else LocalActivity.current
     val posture by produceState(initialValue = "Flat", activity) {
         if (activity != null) {
             WindowInfoTracker.getOrCreate(activity)
