@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://github.com/builtbyhand/Atlas">
+    <img src="Docs/atlas_logo.png" alt="Atlas Logo" width="100" height="100">
+  </a>
+</p>
+
 <div align="center">
 
 # Atlas

@@ -22,6 +22,9 @@ Global hazard, telemetry, and situational-awareness Android app built with Jetpa
 - **Daily Digest**: Optional daily summary notification at a user-chosen local time via WorkManager, respecting quiet hours and notification permission.
 - **Jetpack Glance Home-Screen Widget**: Responsive `2×2` and `4×2` widget reading from the local Room cache, refreshed every 30 minutes via WorkManager (respects Data Saver and in-app layer refreshes), with deep links to the Events list or individual event details.
 
+#### Brand & Adaptive Launcher Icon
+- **Magnetosphere Adaptive Icon**: New zero-alphabet XML `VectorDrawable` adaptive launcher icon (`108×108` viewport, `66×66` safe zone) with `<background>`, `<foreground>`, and flat Android 13+ Material You `<monochrome>` layers (`LOGO_DESIGN.md`), plus no legacy raster mipmaps (`minSdk 26+`).
+
 #### Accessibility & Contrast
 - **WCAG AA & 1.4.11 Compliance**: Audited and verified token contrast for text (`>= 4.5:1`), severity badges, Markets gain/loss text, and non-text component outlines/dividers (`>= 3.0:1`) across Dark and Light themes (see `ACCESSIBILITY.md`).
 - **TalkBack, Touch Targets & Font Scaling**: Added screen headings, unified `Role.Switch` toggleable rows, `Role.Button` cards/rows, `LiveRegionMode` loading/error/offline announcements, `48dp` minimum touch targets, `200%` font-scale chip wrapping, and reduced-motion support.
